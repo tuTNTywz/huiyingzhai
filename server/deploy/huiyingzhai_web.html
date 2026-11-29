@@ -191,6 +191,9 @@
       '<a href="' + url + '" target="_blank" rel="noopener">' + url + "</a>"
     );
   }
+  function aiTextHtml(value) {
+    return linkify(value).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  }
   function fmt(ms) {
     if (!ms) return "";
     try { return new Date(Number(ms)).toLocaleString("zh-CN", { hour12: false }); }
@@ -464,7 +467,7 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "AI 总结失败");
       result.classList.remove("placeholder");
-      result.innerHTML = linkify(data.text || "");
+      result.innerHTML = aiTextHtml(data.text || "");
     } catch (err) {
       result.classList.add("placeholder");
       result.textContent = err.message || "AI 总结失败";

@@ -197,6 +197,9 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
             "place: 地点；subject: 学科名称（如 高等数学、大学英语）；",
             "organizer: 组织单位；quota: 招募人数；contact: 联系方式；signupUrl: 报名链接。",
             "没有信息的字段用空字符串。",
+            "尽量保留原文中的 emoji、表情符号、换行、列表和语气，不要主动删除或用文字替代 emoji。",
+            "content 尽量保留原文完整内容，不要概括、不要省略；按语义分成短段落，方便阅读。",
+            "title 也保留原文中的 emoji 和关键词。",
         ]
     )
     content = await _chat_completion(
@@ -250,6 +253,8 @@ async def summarize(
             "你是汇英斋班级助手。只能依据提供的数据回答，不要编造。",
             "用简洁中文回答，优先使用短段落或列表；时间从近到远排列，",
             "明确标出截止时间、是否已过期、是否未完成。当前时间：" + now_label() + "。",
+            "输出使用短段落或「- 」项目列表，每项一行；保留标题和说明中有意义的 emoji，",
+            "不要输出 Markdown 代码块，不要编造数据里没有的内容。",
         ]
     )
     user = (

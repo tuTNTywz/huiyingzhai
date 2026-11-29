@@ -899,6 +899,7 @@ MANUAL_HTML = """<!doctype html>
     <div class="tip">发布后网页版立即显示，并按配置推送微信/QQ 机器人通知。作业截止时间、活动时间和志愿活动时间均为选填；列表以发布时间排序。</div>
     <div class="tip">发布页右上角有「📋 智能填充」悬浮球：粘贴文字后，普通模式用本地规则识别；点「切换到 AI 填充」可使用自己的 API Key 和常用模型识别。</div>
     <div class="tip">AI 填充可选 DeepSeek、通义千问、Kimi、GLM、GPT、SiliconFlow 等常用模型。Key 加密保存在服务器，只显示尾号；可随时更换模型、更新或清除 Key，费用由自己的 API 账号承担。</div>
+    <div class="tip">AI 填充会尽量保留原文的 emoji、表情、换行和分段；输出前会整理多余空行，方便直接阅读和发布。</div>
   </section>
 
   <section id="attach" class="section reveal">
@@ -1532,6 +1533,17 @@ UPLOAD_HTML = """<!doctype html>
     }
   }
 
+  function normalizeContent(value) {
+    const NL = String.fromCharCode(10);
+    let text = String(value || "");
+    text = text.split(String.fromCharCode(92) + "n").join(NL);
+    text = text.split(String.fromCharCode(13) + NL).join(NL);
+    text = text.split(String.fromCharCode(13)).join(NL);
+    text = text.split(NL).map((line) => line.replace(/[ ]+$/, "")).join(NL);
+    while (text.indexOf(NL + NL + NL) >= 0) text = text.split(NL + NL + NL).join(NL + NL);
+    return text.trim();
+  }
+
   function applyPasteFields(type, fields, text) {
     const card = $(type === "homework" ? "homework-card" : type + "-card");
     if (!card || card.classList.contains("hidden")) {
@@ -1539,7 +1551,7 @@ UPLOAD_HTML = """<!doctype html>
       return false;
     }
     const title = fields.title || "";
-    let content = fields.content || "";
+    let content = normalizeContent(fields.content || "");
     if (type === "volunteer") {
       const extras = [];
       if (fields.organizer) extras.push("组织单位：" + fields.organizer);
