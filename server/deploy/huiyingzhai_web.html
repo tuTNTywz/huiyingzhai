@@ -566,8 +566,11 @@
     ).join("");
     const hw = list.map((item) => {
       const deadline = Number(item.deadline) || 0;
+      const status = deadline
+        ? '<span class="tag ' + (deadline < Date.now() ? "gray" : "green") + '">' + (deadline < Date.now() ? "已截止" : "进行中") + "</span>"
+        : "";
       return '<article class="card hw" data-act="homework" data-id="' + esc(item._id) + '" data-search="' + esc((item.title || "") + " " + (item.desc || "") + " " + (item.creatorName || "")) + '">' +
-        '<div class="row" style="justify-content:space-between"><span class="title">' + esc(item.title) + "</span></div>" +
+        '<div class="row" style="justify-content:space-between"><span class="title">' + esc(item.title) + "</span>" + status + "</div>" +
         (item.desc ? '<div class="muted">' + esc(item.desc) + "</div>" : "") +
         '<div class="meta"><span>截止：' + esc(fmt(deadline) || "未设置") + "</span>" +
         (Array.isArray(item.attachments) && item.attachments.length ? "<span>📎 " + item.attachments.length + " 个附件</span>" : "") +
@@ -596,7 +599,10 @@
     const list = Array.isArray(tasks.list) ? tasks.list : [];
     const taskHtml = list.map((task) => {
       const deadline = Number(task.deadline) || 0;
-      return '<article class="card" data-search="' + esc((task.title || "") + " " + (task.content || "") + " " + (task.creatorName || "")) + '"><div class="row" style="justify-content:space-between"><b>' + esc(task.title) + "</b></div>" +
+      const status = deadline
+        ? '<span class="tag ' + (deadline < Date.now() ? "gray" : "green") + '">' + (deadline < Date.now() ? "已截止" : "进行中") + "</span>"
+        : "";
+      return '<article class="card" data-search="' + esc((task.title || "") + " " + (task.content || "") + " " + (task.creatorName || "")) + '"><div class="row" style="justify-content:space-between"><b>' + esc(task.title) + "</b>" + status + "</div>" +
         '<div class="desc">' + linkify(task.content || "（无详细内容）") + "</div>" +
         attachmentsHtml(task.attachments) +
         '<div class="meta"><span>发布：' + esc(task.creatorName || "") + " · " + esc(fmt(task.createTime)) + "</span>" +
@@ -622,10 +628,13 @@
     const res = await action("getHomework", { id });
     const hw = res.item || {};
     const deadline = Number(hw.deadline) || 0;
+    const status = deadline
+      ? '<span class="tag ' + (deadline < Date.now() ? "gray" : "green") + '">' + (deadline < Date.now() ? "已截止" : "进行中") + "</span>"
+      : "";
     $("view").innerHTML =
       backButton("返回作业", "tab-homework") +
       '<article class="card"><div class="detail-title">' + esc(hw.title || "作业") + "</div>" +
-      '<div class="meta">' +
+      '<div class="meta">' + status +
       "<span>截止：" + esc(fmt(deadline) || "未设置") + "</span><span>布置人：" + esc(hw.creatorName || "") + "</span></div>" +
       '<div class="desc">' + linkify(hw.desc || "（详见附件）") + "</div>" +
       (Array.isArray(hw.attachments) && hw.attachments.length
@@ -641,8 +650,11 @@
     const list = Array.isArray(res.list) ? res.list : [];
     const items = list.map((item) => {
       const time = Number(item.activityTime) || 0;
+      const status = time
+        ? '<span class="tag ' + (time < Date.now() ? "gray" : "gold") + '">' + (time < Date.now() ? "已结束" : "待举办") + "</span>"
+        : "";
       return '<article class="card hw" data-act="activity" data-id="' + esc(item._id) + '" data-search="' + esc((item.title || "") + " " + (item.place || "") + " " + (item.content || "") + " " + (item.creatorName || "")) + '">' +
-        '<div class="row" style="justify-content:space-between"><b>' + esc(item.title) + "</b></div>" +
+        '<div class="row" style="justify-content:space-between"><b>' + esc(item.title) + "</b>" + status + "</div>" +
         '<div class="meta"><span>🕒 ' + esc(fmt(time) || "待定") + "</span><span>📍 " + esc(item.place || "待定") + "</span></div>" +
         '<div class="meta"><span>发布人：' + esc(item.creatorName || "") + "</span></div>" +
         (isCommittee() ? '<div class="row" style="margin-top:8px"><button class="btn danger small" data-act="delete-activity" data-id="' + esc(item._id) + '">删除活动</button></div>' : "") +
@@ -674,9 +686,13 @@
       const start = Number(item.activityTime) || 0;
       const end = Number(item.endTime) || 0;
       const timeText = start ? fmt(start) + (end ? " 至 " + fmt(end) : "") : "待定";
+      const endedAt = end || start;
+      const status = endedAt
+        ? '<span class="tag ' + (endedAt < Date.now() ? "gray" : "green") + '">' + (endedAt < Date.now() ? "已结束" : "招募中") + "</span>"
+        : "";
       const place = String(item.place || "").trim();
       return '<article class="card hw" data-act="volunteer" data-id="' + esc(item._id) + '" data-search="' + esc((item.title || "") + " " + (item.place || "") + " " + (item.organizer || "") + " " + (item.contact || "") + " " + (item.content || "")) + '">' +
-        '<div class="row" style="justify-content:space-between"><b>' + esc(item.title) + "</b></div>" +
+        '<div class="row" style="justify-content:space-between"><b>' + esc(item.title) + "</b>" + status + "</div>" +
         '<div class="meta"><span>🕒 ' + esc(timeText) + "</span>" +
         (place && place !== "待定" ? "<span>📍 " + esc(place) + "</span>" : "") +
         (item.quota ? "<span>👥 名额：" + esc(item.quota) + "</span>" : "") + "</div>" +
