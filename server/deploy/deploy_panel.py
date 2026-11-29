@@ -806,7 +806,7 @@ MANUAL_HTML = """<!doctype html>
     </div>
     <div class="tip">学号必须与班级名单一致；姓名不匹配会被拒绝登录。不要使用他人学号。</div>
     <div class="tip">作业、活动、志愿活动、交流、通知和学科任务列表顶部都有关键词搜索框，输入标题、正文或发布人即可即时过滤。</div>
-    <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问；它和发布页 AI 填充使用同一套模型和 API Key。</div>
+    <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问。助手面板里可直接选择模型、填写自己的 API Key；它与发布页 AI 填充共用同一套加密存储。</div>
   </section>
 
   <section id="login" class="section reveal">
