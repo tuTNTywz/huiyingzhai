@@ -823,10 +823,10 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="homework" class="section reveal">
     <div class="sec-head"><span class="sec-num">03</span><h2>作业</h2></div>
-    <p>「作业」页分为学科板块和班级作业。学科板块按科目进入，班级作业汇总所有班级作业。</p>
-    <p>学科板块下方的搜索框可按作业标题、说明或布置人即时过滤；搜索只在当前列表内生效。</p>
+    <p>「作业」页分为学科板块和班级作业。学科板块按科目进入，班级作业汇总所有班级作业。列表按发布时间从新到旧排列，不显示「进行中 / 已截止」状态。</p>
+    <p>学科板块下方的搜索框可按作业标题、说明或布置人即时过滤；搜索只在当前列表内生效。截止时间选填，未填写时显示「未设置」。</p>
     <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><b>看状态</b><p>「进行中」表示未到截止时间，「已截止」表示已过期；卡片显示布置人、截止时间和附件数量。</p></div></div>
+      <div class="step"><span class="step-num">1</span><div><b>看内容</b><p>卡片显示标题、说明、布置人、截止时间和附件数量；截止时间可能为空。</p></div></div>
       <div class="step"><span class="step-num">2</span><div><b>看详情</b><p>点击作业查看完整说明和附件；图片会直接显示缩略图，点击可查看大图；文档可下载。</p></div></div>
       <div class="step"><span class="step-num">3</span><div><b>标记完成</b><p>每份作业旁有「未完成 / 已完成」按钮，点击即可切换；完成状态只记录在自己的账号下。</p></div></div>
       <div class="step"><span class="step-num">4</span><div><b>删除</b><p>学习委员和管理员可在列表或详情看到「删除作业」按钮，删除会同时清理附件和通知。</p></div></div>
@@ -835,7 +835,7 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="activity" class="section reveal">
     <div class="sec-head"><span class="sec-num">04</span><h2>活动</h2></div>
-    <p>「活动」汇总班级活动，卡片显示名称、时间、地点和发布人；顶部搜索框可按名称、地点、内容或发布人过滤。</p>
+    <p>「活动」汇总班级活动，卡片显示名称、时间、地点和发布人；活动时间选填，不显示「待举办 / 已结束」状态，列表按发布时间从新到旧排列。顶部搜索框可按名称、地点、内容或发布人过滤。</p>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><b>查看详情</b><p>点击卡片查看完整活动说明、时间、地点和发布人。</p></div></div>
       <div class="step"><span class="step-num">2</span><div><b>发布与删除</b><p>班委或管理员在 <b>/upload/</b> 发布活动；可在列表或详情删除。</p></div></div>
@@ -844,7 +844,7 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="volunteer" class="section reveal">
     <div class="sec-head"><span class="sec-num">05</span><h2>志愿活动</h2></div>
-    <p>「志愿活动」用于发布志愿服务招募，显示开始与结束时间和详细内容；地点、名额、联系方式、报名链接等可写进详细内容。顶部搜索框可按名称、地点、组织、内容过滤。</p>
+    <p>「志愿活动」用于发布志愿服务招募，显示开始与结束时间和详细内容；开始/结束时间选填，不显示「招募中 / 已结束」状态，列表按发布时间从新到旧排列。地点、名额、联系方式、报名链接等可写进详细内容。顶部搜索框可按名称、地点、组织、内容过滤。</p>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><b>查看与报名</b><p>详情页可查看完整活动说明；正文中的网址会自动变成可点击链接。</p></div></div>
       <div class="step"><span class="step-num">2</span><div><b>发布</b><p>班委或管理员在 <b>/upload/</b> 的「发布志愿活动」表单填写活动名称、开始和结束时间、详细内容并发布。</p></div></div>
@@ -896,7 +896,7 @@ MANUAL_HTML = """<!doctype html>
         <tr><td>普通同学</td><td>不可发布，只能浏览和交流</td></tr>
       </tbody>
     </table>
-    <div class="tip">发布后网页版立即显示，并按配置推送微信/QQ 机器人通知。</div>
+    <div class="tip">发布后网页版立即显示，并按配置推送微信/QQ 机器人通知。作业截止时间、活动时间和志愿活动时间均为选填；列表以发布时间排序。</div>
     <div class="tip">发布页右上角有「📋 智能填充」悬浮球：粘贴文字后，普通模式用本地规则识别；点「切换到 AI 填充」可使用自己的 API Key 和常用模型识别。</div>
     <div class="tip">AI 填充可选 DeepSeek、通义千问、Kimi、GLM、GPT、SiliconFlow 等常用模型。Key 加密保存在服务器，只显示尾号；可随时更换模型、更新或清除 Key，费用由自己的 API 账号承担。</div>
   </section>
@@ -1170,7 +1170,7 @@ UPLOAD_HTML = """<!doctype html>
         <input id="hw-title" placeholder="如：《论语》第三篇诵读">
         <label for="hw-desc">作业说明（选填）</label>
         <textarea id="hw-desc" placeholder="简述作业要求…"></textarea>
-        <label for="hw-deadline">截止时间</label>
+        <label for="hw-deadline">截止时间（选填）</label>
         <input id="hw-deadline" type="datetime-local">
         <label for="hw-files">附件（最多 5 个，单个 ≤20MB）</label>
         <input id="hw-files" type="file" multiple>
@@ -1182,7 +1182,7 @@ UPLOAD_HTML = """<!doctype html>
         <h2>发布活动</h2>
         <label for="act-title">活动名称</label>
         <input id="act-title" placeholder="如：春日雅集 · 诗会">
-        <label for="act-time">活动时间</label>
+        <label for="act-time">活动时间（选填）</label>
         <input id="act-time" type="datetime-local">
         <label for="act-place">活动地点</label>
         <input id="act-place" placeholder="如：教学楼 305">
@@ -1198,11 +1198,11 @@ UPLOAD_HTML = """<!doctype html>
         <input id="vol-title" placeholder="如：图书馆整理志愿服务">
         <div class="row">
           <div class="field">
-            <label for="vol-start">开始时间</label>
+            <label for="vol-start">开始时间（选填）</label>
             <input id="vol-start" type="datetime-local">
           </div>
           <div class="field">
-            <label for="vol-end">结束时间</label>
+            <label for="vol-end">结束时间（选填）</label>
             <input id="vol-end" type="datetime-local">
           </div>
         </div>
@@ -1882,7 +1882,7 @@ UPLOAD_HTML = """<!doctype html>
   async function submitHomework() {
     const title = $('hw-title').value.trim();
     const deadline = toMs($('hw-deadline').value);
-    if (!title || !deadline) { setMsg('hw-msg', '请填写标题和截止时间', true); return; }
+    if (!title) { setMsg('hw-msg', '请填写作业标题', true); return; }
     const button = $('hw-submit');
     button.disabled = true;
     try {
@@ -1910,7 +1910,7 @@ UPLOAD_HTML = """<!doctype html>
   async function submitActivity() {
     const title = $('act-title').value.trim();
     const activityTime = toMs($('act-time').value);
-    if (!title || !activityTime) { setMsg('act-msg', '请填写活动名称和时间', true); return; }
+    if (!title) { setMsg('act-msg', '请填写活动名称', true); return; }
     const button = $('act-submit');
     button.disabled = true;
     try {
@@ -1937,8 +1937,8 @@ UPLOAD_HTML = """<!doctype html>
     const title = $('vol-title').value.trim();
     const activityTime = toMs($('vol-start').value);
     const endTime = toMs($('vol-end').value);
-    if (!title || !activityTime) { setMsg('vol-msg', '请填写活动名称和开始时间', true); return; }
-    if (endTime && endTime < activityTime) { setMsg('vol-msg', '结束时间不能早于开始时间', true); return; }
+    if (!title) { setMsg('vol-msg', '请填写活动名称', true); return; }
+    if (activityTime && endTime && endTime < activityTime) { setMsg('vol-msg', '结束时间不能早于开始时间', true); return; }
     const button = $('vol-submit');
     button.disabled = true;
     try {

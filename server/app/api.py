@@ -252,8 +252,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
     if action == "publishHomework":
         if not is_manager(user):
             return {"ok": False, "msg": "仅班委或管理员可发布作业"}
-        if not data.get("title") or not data.get("deadline"):
-            return {"ok": False, "msg": "缺少标题或截止时间"}
+        if not data.get("title"):
+            return {"ok": False, "msg": "请填写作业标题"}
 
         attachments = normalize_attachments(data.get("attachments"))
         title = str(data.get("title"))
@@ -409,8 +409,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
     if action == "publishActivity":
         if not is_manager(user):
             return {"ok": False, "msg": "仅班委或管理员可发布活动"}
-        if not data.get("title") or not data.get("activityTime"):
-            return {"ok": False, "msg": "缺少活动标题或时间"}
+        if not data.get("title"):
+            return {"ok": False, "msg": "请填写活动标题"}
 
         activity = store.insert(
             "activities",
@@ -437,11 +437,11 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
     if action == "publishVolunteer":
         if not is_manager(user):
             return {"ok": False, "msg": "仅班委或管理员可发布志愿活动"}
-        if not data.get("title") or not data.get("activityTime"):
-            return {"ok": False, "msg": "缺少志愿活动标题或时间"}
+        if not data.get("title"):
+            return {"ok": False, "msg": "请填写志愿活动标题"}
         start_time = _int(data.get("activityTime"))
         end_time = _int(data.get("endTime"))
-        if end_time and end_time < start_time:
+        if start_time and end_time and end_time < start_time:
             return {"ok": False, "msg": "结束时间不能早于开始时间"}
         signup = _trim(data.get("signupUrl"))
         if signup and not (signup.startswith("http://") or signup.startswith("https://")):
@@ -483,7 +483,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         rows = store.find(
             "activities",
             lambda a: a.get("category") == "volunteer",
-            sort_by="activityTime",
+            sort_by="createTime",
             direction="desc",
             limit=20,
         )
@@ -493,7 +493,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         rows = store.find(
             "activities",
             lambda a: a.get("category") != "volunteer",
-            sort_by="activityTime",
+            sort_by="createTime",
             direction="desc",
             limit=20,
         )
