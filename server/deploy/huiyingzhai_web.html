@@ -82,6 +82,11 @@
   .ai-head { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:16px; }
   .ai-head button { border:0; background:transparent; color:var(--muted); font-size:22px; line-height:1; padding:0 4px; cursor:pointer; }
   .ai-status { font-size:11px; color:var(--muted); margin-left:6px; }
+  .ai-settings { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:10px 0; background:#fbf6ee; }
+  .ai-settings summary { cursor:pointer; font-size:12px; color:var(--brown); }
+  .ai-settings label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  .ai-settings select, .ai-settings input { width:100%; max-width:100%; }
+  .ai-settings .ai-setup { margin-top:6px; color:var(--muted); }
   .ai-actions { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
   .ai-actions .btn { flex:none; }
   .ai-question-row { display:flex; gap:6px; margin:10px 0; }
@@ -99,7 +104,7 @@
     .top { background:rgba(20,16,13,.94); }
     input, textarea { background:#241c16; border-color:#3a2d22; }
     .btn.secondary { background:#33261c; color:#d9c8b3; }
-    .ai-result { background:#241c16; }
+    .ai-result, .ai-settings { background:#241c16; }
   }
 </style>
 </head>
@@ -136,6 +141,19 @@
 <button id="ai-fab" class="ai-fab hidden" type="button" aria-label="AI 助手"><span class="ai-spark">✦</span><b>AI</b></button>
 <aside id="ai-panel" class="ai-panel hidden" aria-label="AI 助手">
   <div class="ai-head"><div><b>AI 助手</b><span id="ai-status" class="ai-status"></span></div><button id="ai-close" type="button" aria-label="关闭">×</button></div>
+  <details id="ai-settings" class="ai-settings">
+    <summary>模型与 API Key（加密保存）</summary>
+    <label for="ai-model-select">模型</label>
+    <select id="ai-model-select"></select>
+    <label for="ai-key-input">API Key</label>
+    <input id="ai-key-input" type="password" autocomplete="new-password" placeholder="sk-...（加密保存，不回显）">
+    <div class="row" style="margin-top:8px">
+      <button id="ai-save-config" class="btn secondary small" type="button">保存配置</button>
+      <button id="ai-clear-config" class="btn secondary small" type="button">清除 Key</button>
+    </div>
+    <div id="ai-config-status" class="ai-status"></div>
+    <div class="ai-setup">与发布页 AI 填充使用同一个加密 Key。</div>
+  </details>
   <div class="ai-actions">
     <button class="btn secondary small" data-ai-kind="homework">最近要完成的作业</button>
     <button class="btn secondary small" data-ai-kind="activity">最近的活动</button>
@@ -145,7 +163,6 @@
   <div class="ai-question-row"><input id="ai-question" placeholder="也可以问：这周有哪些作业要交？" autocomplete="off"><button id="ai-ask" class="btn primary small" type="button">问 AI</button></div>
   <div id="ai-result" class="ai-result placeholder">选择上面的快捷总结，或输入问题。</div>
   <div id="ai-msg" class="msg"></div>
-  <a id="ai-setup" class="ai-setup" href="/upload/">未配置？去发布页打开「智能填充 → AI 填充」保存模型和 API Key。</a>
 </aside>
 <footer>汇英斋 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">浙ICP备2026103012号</a></footer>
 <script>
@@ -297,6 +314,39 @@
   }
   let aiConfigured = false;
   let aiBusy = false;
+  const AI_MODEL_FALLBACK = [
+    { provider: "deepseek", model: "deepseek-chat", name: "DeepSeek Chat" },
+    { provider: "deepseek", model: "deepseek-reasoner", name: "DeepSeek Reasoner" },
+    { provider: "qwen", model: "qwen-plus", name: "通义千问 Plus" },
+    { provider: "qwen", model: "qwen-turbo", name: "通义千问 Turbo" },
+    { provider: "qwen", model: "qwen-max", name: "通义千问 Max" },
+    { provider: "moonshot", model: "moonshot-v1-8k", name: "Kimi 8K" },
+    { provider: "moonshot", model: "moonshot-v1-32k", name: "Kimi 32K" },
+    { provider: "zhipu", model: "glm-4-flash", name: "GLM-4-Flash" },
+    { provider: "zhipu", model: "glm-4-plus", name: "GLM-4-Plus" },
+    { provider: "openai", model: "gpt-4o-mini", name: "GPT-4o mini" },
+    { provider: "openai", model: "gpt-4o", name: "GPT-4o" },
+    { provider: "openai", model: "gpt-4.1-mini", name: "GPT-4.1 mini" },
+    { provider: "siliconflow", model: "Qwen/Qwen2.5-7B-Instruct", name: "SiliconFlow Qwen2.5 7B" },
+  ];
+
+  function populateAiModelSelect(models) {
+    const select = $("ai-model-select");
+    if (!select || select.options.length) return;
+    const list = Array.isArray(models) && models.length ? models : AI_MODEL_FALLBACK;
+    list.forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.provider + "|" + item.model;
+      option.textContent = item.name + " · " + item.provider;
+      select.appendChild(option);
+    });
+  }
+
+  function updateAiConfigStatus() {
+    const text = aiConfigured ? "已加密保存，可继续使用" : "尚未保存 API Key";
+    $("ai-config-status").textContent = text;
+    $("ai-status").textContent = aiConfigured ? "已连接" : "未配置";
+  }
 
   function setAiPanel(open) {
     $("ai-panel").classList.toggle("hidden", !open);
@@ -317,24 +367,81 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "读取 AI 配置失败");
       aiConfigured = !!data.configured;
-      $("ai-status").textContent = aiConfigured
-        ? "已连接 " + (data.keyHint || "****")
-        : "未配置";
-      $("ai-setup").classList.toggle("hidden", aiConfigured);
+      populateAiModelSelect(data.models);
+      const select = $("ai-model-select");
+      if (data.provider && data.model) {
+        const value = data.provider + "|" + data.model;
+        if (Array.from(select.options).some((option) => option.value === value)) select.value = value;
+      }
+      $("ai-settings").open = !aiConfigured;
+      $("ai-key-input").value = "";
+      updateAiConfigStatus();
+      if (aiConfigured && data.keyHint) {
+        $("ai-status").textContent = "已连接 " + data.keyHint;
+      }
       setAiBusy(false);
     } catch (err) {
       aiConfigured = false;
+      populateAiModelSelect(AI_MODEL_FALLBACK);
+      $("ai-settings").open = true;
       $("ai-status").textContent = "读取配置失败";
-      $("ai-setup").classList.remove("hidden");
+      updateAiConfigStatus();
       setAiBusy(false);
       setMsg("ai-msg", err.message || "读取 AI 配置失败", true);
+    }
+  }
+
+  async function saveAiConfig() {
+    const select = $("ai-model-select");
+    const parts = String(select.value || "").split("|");
+    if (parts.length !== 2) { setMsg("ai-msg", "请选择模型", true); return; }
+    const apiKey = $("ai-key-input").value.trim();
+    if (!apiKey && !aiConfigured) { setMsg("ai-msg", "请填写自己的 API Key", true); return; }
+    try {
+      const resp = await api("/me/api/ai/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: parts[0], model: parts[1], apiKey: apiKey }),
+      });
+      if (resp.status === 401) { showLogin(""); return; }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "保存失败");
+      aiConfigured = !!data.configured;
+      $("ai-key-input").value = "";
+      populateAiModelSelect(data.models);
+      updateAiConfigStatus();
+      if (data.keyHint) $("ai-status").textContent = "已连接 " + data.keyHint;
+      setAiBusy(false);
+      setMsg("ai-msg", apiKey ? "API Key 已加密保存" : "模型已更新");
+    } catch (err) {
+      setMsg("ai-msg", err.message || "保存失败", true);
+    }
+  }
+
+  async function clearAiConfig() {
+    if (!aiConfigured) { setMsg("ai-msg", "当前没有保存 Key", true); return; }
+    if (!confirm("确定清除已保存的 API Key 吗？")) return;
+    try {
+      const resp = await api("/me/api/ai/settings", { method: "DELETE" });
+      if (resp.status === 401) { showLogin(""); return; }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "清除失败");
+      aiConfigured = false;
+      $("ai-key-input").value = "";
+      $("ai-settings").open = true;
+      updateAiConfigStatus();
+      setAiBusy(false);
+      setMsg("ai-msg", "已清除 API Key");
+    } catch (err) {
+      setMsg("ai-msg", err.message || "清除失败", true);
     }
   }
 
   async function askAi(kind, question) {
     if (aiBusy) return;
     if (!aiConfigured) {
-      setMsg("ai-msg", "请先到发布页配置 AI 模型和 API Key", true);
+      $("ai-settings").open = true;
+      setMsg("ai-msg", "请先在「模型与 API Key」中保存配置", true);
       return;
     }
     const text = String(question || "").trim();
@@ -818,6 +925,8 @@
   $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("studentId").focus(); });
   $("ai-fab").addEventListener("click", () => setAiPanel($("ai-panel").classList.contains("hidden")));
   $("ai-close").addEventListener("click", () => setAiPanel(false));
+  $("ai-save-config").addEventListener("click", saveAiConfig);
+  $("ai-clear-config").addEventListener("click", clearAiConfig);
   $("ai-ask").addEventListener("click", () => askAi("custom", $("ai-question").value));
   $("ai-panel").addEventListener("click", (event) => {
     const button = event.target.closest("[data-ai-kind]");
