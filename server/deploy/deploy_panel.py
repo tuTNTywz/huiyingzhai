@@ -806,6 +806,7 @@ MANUAL_HTML = """<!doctype html>
     </div>
     <div class="tip">学号必须与班级名单一致；姓名不匹配会被拒绝登录。不要使用他人学号。</div>
     <div class="tip">作业、活动、志愿活动、交流、通知和学科任务列表顶部都有关键词搜索框，输入标题、正文或发布人即可即时过滤。</div>
+    <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问；它和发布页 AI 填充使用同一套模型和 API Key。</div>
   </section>
 
   <section id="login" class="section reveal">
@@ -1395,9 +1396,31 @@ UPLOAD_HTML = """<!doctype html>
     return raw.join("\\n").trim();
   }
 
+  function relativeDateBase(text) {
+    const raw = String(text || "");
+    const now = new Date();
+    if (/大后天/.test(raw)) { now.setDate(now.getDate() + 3); return now; }
+    if (/后天/.test(raw)) { now.setDate(now.getDate() + 2); return now; }
+    if (/明天|明晚|明日/.test(raw)) { now.setDate(now.getDate() + 1); return now; }
+    if (/今天|今晚|今日/.test(raw)) return now;
+    const weekMap = { "日": 0, "天": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6 };
+    const match = raw.match(/(本周|这周|上周|下周|周|星期|礼拜)([一二三四五六日天])/);
+    if (match) {
+      const target = weekMap[match[2]];
+      let delta = (target - now.getDay() + 7) % 7;
+      if (match[1] === "本周" || match[1] === "这周") delta = target - now.getDay();
+      if (match[1] === "上周") delta -= 7;
+      if (match[1] === "下周") delta += 7;
+      now.setDate(now.getDate() + delta);
+      return now;
+    }
+    return null;
+  }
+
   function parsePasteDate(value, kind) {
     const text = String(value || "").trim();
     if (!text) return "";
+    const base = relativeDateBase(text);
     const normalized = text.replace(/[年月]/g, "-").replace(/日/g, " ").replace(/[./]/g, "-");
     let year = null;
     let month = null;
@@ -1415,7 +1438,14 @@ UPLOAD_HTML = """<!doctype html>
         if (match[3] !== undefined) { hour = Number(match[3]); minute = Number(match[4] || 0); }
       }
     }
-    if (!match) return "";
+    if (!match && base) {
+      year = base.getFullYear(); month = base.getMonth() + 1; day = base.getDate();
+    }
+    if (!match && !base) return "";
+    if (hour === null) {
+      const colon = text.match(/(?:^|[^\d])(\d{1,2})\s*[:：]\s*(\d{1,2})(?:[^\d]|$)/);
+      if (colon) { hour = Number(colon[1]); minute = Number(colon[2]); }
+    }
     if (hour === null) {
       const timeMatch = text.match(/(\d{1,2})\s*[点时](?:\s*(\d{1,2})\s*分?)?/);
       if (timeMatch) { hour = Number(timeMatch[1]); minute = timeMatch[2] ? Number(timeMatch[2]) : 0; }
@@ -1426,7 +1456,7 @@ UPLOAD_HTML = """<!doctype html>
       else { hour = 9; minute = 0; }
     }
     if (hour < 12 && /(下午|晚上|傍晚)/.test(text)) hour += 12;
-    const explicitYear = /\d{4}/.test(text);
+    const explicitYear = /\d{4}/.test(text) || !!base;
     if (!explicitYear) year = new Date().getFullYear();
     const dt = new Date(year, month - 1, day, hour, minute);
     if (Number.isNaN(dt.getTime()) || dt.getMonth() !== month - 1 || dt.getDate() !== day) return "";
@@ -1436,6 +1466,15 @@ UPLOAD_HTML = """<!doctype html>
     const pad = (n) => String(n).padStart(2, "0");
     return dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate()) +
       "T" + pad(dt.getHours()) + ":" + pad(dt.getMinutes());
+  }
+
+  function rangeEndValue(value) {
+    const text = String(value || "");
+    const match = text.match(/[-~至到—]\s*(\d{1,2})\s*[:：]\s*(\d{1,2})/);
+    if (!match) return "";
+    const before = text.slice(0, match.index).trim();
+    const datePart = before.replace(/\d{1,2}\s*[:：]\s*\d{1,2}\s*$/, "").trim();
+    return parsePasteDate(datePart + " " + match[1] + ":" + match[2], "end");
   }
 
   function resolveSubject(fields, text) {
@@ -1523,9 +1562,16 @@ UPLOAD_HTML = """<!doctype html>
       set("act-place", fields.place || "");
       set("act-content", content);
     } else if (type === "volunteer") {
+      const startRaw = fields.time || fields.deadline || "";
+      const startValue = parsePasteDate(startRaw, "start");
+      let endValue = parsePasteDate(fields.end, "end");
+      if (!endValue && startRaw) endValue = rangeEndValue(startRaw);
+      if (!endValue && fields.end && startValue) {
+        endValue = parsePasteDate(startValue.split("T")[0] + " " + fields.end, "end");
+      }
       set("vol-title", title);
-      set("vol-start", parsePasteDate(fields.time || fields.deadline, "start"));
-      set("vol-end", parsePasteDate(fields.end, "end"));
+      set("vol-start", startValue);
+      set("vol-end", endValue);
       set("vol-content", content);
     } else if (type === "subject") {
       set("sub-subject", resolveSubject(fields, text));
@@ -2323,6 +2369,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ai/fill":
             self._handle_ai_fill()
             return
+        if path == "/api/ai/summary":
+            self._handle_ai_summary()
+            return
         if path == "/api/app/upload":
             self._handle_app_upload()
             return
@@ -2448,6 +2497,12 @@ class Handler(BaseHTTPRequestHandler):
         if data is None:
             return
         self._forward_ai("POST", "/api/ai/fill", data)
+
+    def _handle_ai_summary(self):
+        data = self._read_json(limit=16 * 1024)
+        if data is None:
+            return
+        self._forward_ai("POST", "/api/ai/summary", data)
 
     def _handle_app_upload(self):
         _token, record = self._require_session()

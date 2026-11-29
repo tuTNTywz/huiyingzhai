@@ -1,17 +1,22 @@
-# AI 智能填充：用户自带 API Key，服务端加密保存并代理模型请求
+# AI 智能填充与班级助手：用户自带 API Key，服务端加密保存并代理模型请求
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
 import re
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 from nacl.secret import SecretBox
 from nacl.utils import random as nacl_random
 
 from .config import config
+
+NL = chr(10)
+CN_TZ = ZoneInfo("Asia/Shanghai")
 
 # 只允许列表内的 OpenAI 兼容服务，避免用户传入任意 URL 造成 SSRF
 PROVIDERS = {
@@ -56,6 +61,10 @@ MODEL_LABELS = {
     "gpt-4.1-mini": "GPT-4.1 mini",
     "Qwen/Qwen2.5-7B-Instruct": "SiliconFlow Qwen2.5 7B",
 }
+
+
+def now_label() -> str:
+    return datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M（北京时间）")
 
 
 def public_models() -> list[dict]:
@@ -124,37 +133,37 @@ def _extract_json(content: str) -> dict:
 def _normalize_type(value: Any) -> str:
     text = str(value or "").strip().lower()
     mapping = {
-        "homework": "homework", "作业": "homework",
-        "activity": "activity", "活动": "activity",
-        "volunteer": "volunteer", "志愿活动": "volunteer", "志愿": "volunteer",
-        "notice": "notice", "通知": "notice",
-        "subject": "subject", "学科任务": "subject",
+        "homework": "homework",
+        "作业": "homework",
+        "activity": "activity",
+        "活动": "activity",
+        "volunteer": "volunteer",
+        "志愿活动": "volunteer",
+        "志愿": "volunteer",
+        "notice": "notice",
+        "通知": "notice",
+        "subject": "subject",
+        "学科任务": "subject",
     }
     return mapping.get(text, "")
 
 
-async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dict:
+async def _chat_completion(
+    provider: str,
+    model: str,
+    api_key: str,
+    messages: list[dict],
+    *,
+    max_tokens: int = 800,
+    temperature: float = 0.1,
+) -> str:
     p, m = validate_model(provider, model)
     base = PROVIDERS[p]["base"].rstrip("/")
-    system = (
-        "你是班级发布助手。请从用户提供的文字中提取发布信息，只输出一个 JSON 对象，"
-        "不要输出 Markdown、代码块或解释。字段：\n"
-        "type: homework（作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（学科任务）之一；\n"
-        "title: 标题；content: 完整正文或说明；\n"
-        "deadline: 截止时间；time: 活动或志愿开始时间；end: 结束时间；"
-        "时间格式统一为 YYYY-MM-DD HH:mm；\n"
-        "place: 地点；subject: 学科名称（如 高等数学、大学英语）；\n"
-        "organizer: 组织单位；quota: 招募人数；contact: 联系方式；signupUrl: 报名链接。\n"
-        "没有信息的字段用空字符串。"
-    )
     payload = {
         "model": m,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": str(text or "")[:6000]},
-        ],
-        "temperature": 0.1,
-        "max_tokens": 800,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
     }
     headers = {"Authorization": "Bearer " + api_key}
     try:
@@ -170,10 +179,37 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
         raise RuntimeError("模型服务返回 HTTP %s：%s" % (resp.status_code, detail))
     try:
         body = resp.json()
-        content = body["choices"][0]["message"]["content"]
+        return str(body["choices"][0]["message"]["content"])
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise RuntimeError("模型返回格式异常") from exc
 
+
+async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dict:
+    system = " ".join(
+        [
+            "你是班级发布助手。请从用户提供的文字中提取发布信息，只输出一个 JSON 对象，",
+            "不要输出 Markdown、代码块或解释。当前时间：" + now_label() + "。",
+            "遇到今天、明天、周五、下周等相对时间，必须换算成绝对时间。字段：",
+            "type: homework（作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（学科任务）之一；",
+            "title: 标题；content: 完整正文或说明；",
+            "deadline: 截止时间；time: 活动或志愿开始时间；end: 结束时间；",
+            "时间格式统一为 YYYY-MM-DD HH:mm，不要带时区或秒；",
+            "place: 地点；subject: 学科名称（如 高等数学、大学英语）；",
+            "organizer: 组织单位；quota: 招募人数；contact: 联系方式；signupUrl: 报名链接。",
+            "没有信息的字段用空字符串。",
+        ]
+    )
+    content = await _chat_completion(
+        provider,
+        model,
+        api_key,
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": str(text or "")[:6000]},
+        ],
+        max_tokens=800,
+        temperature=0.1,
+    )
     data = _extract_json(content)
     result = {
         "type": _normalize_type(data.get("type")),
@@ -192,3 +228,44 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
     if not result["type"]:
         raise RuntimeError("模型没有识别出发布类型")
     return result
+
+
+async def summarize(
+    provider: str,
+    model: str,
+    api_key: str,
+    kind: str,
+    context: str,
+    question: str = "",
+) -> str:
+    labels = {
+        "homework": "最近需要完成的作业",
+        "activity": "最近的活动",
+        "volunteer": "最近的志愿活动",
+        "overview": "最近的作业、活动和志愿活动",
+        "custom": "用户问题",
+    }
+    system = " ".join(
+        [
+            "你是汇英斋班级助手。只能依据提供的数据回答，不要编造。",
+            "用简洁中文回答，优先使用短段落或列表；时间从近到远排列，",
+            "明确标出截止时间、是否已过期、是否未完成。当前时间：" + now_label() + "。",
+        ]
+    )
+    user = (
+        "任务：" + labels.get(kind, "近期事项总结") + NL
+        + "数据：" + NL + str(context or "")[:6000] + NL
+    )
+    if question:
+        user += NL + "用户问题：" + str(question)[:500]
+    return await _chat_completion(
+        provider,
+        model,
+        api_key,
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        max_tokens=700,
+        temperature=0.2,
+    )

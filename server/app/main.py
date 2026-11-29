@@ -4,17 +4,21 @@ from __future__ import annotations
 import hmac
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import ai, auth, db as store, files, qqbot
-from .api import SUBJECT_KEYS, SUBJECT_NAMES, cleanup_expired_notices, handle_action
+from .api import SUBJECT_KEYS, SUBJECT_NAMES, cleanup_expired_notices, handle_action, homework_done
 from .config import config
 
 INLINE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+CN_TZ = ZoneInfo("Asia/Shanghai")
+NL = chr(10)
 
 
 @asynccontextmanager
@@ -187,6 +191,163 @@ async def ai_fill(request: Request):
             msg = "API Key 无法解密，请重新保存"
         if "API Key" not in msg:
             print("AI 填充失败：", msg)
+        return {"ok": False, "msg": msg}
+
+
+def _fmt_ai_time(ms) -> str:
+    try:
+        value = int(ms)
+    except (TypeError, ValueError):
+        return ""
+    if value <= 0:
+        return ""
+    return datetime.fromtimestamp(value / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _ai_context(openid: str, kind: str):
+    now = store.now_ms()
+    week = 7 * 24 * 60 * 60 * 1000
+    parts = []
+
+    if kind in ("homework", "overview", "custom"):
+        rows = []
+        for hw in store.find("homeworks", sort_by="deadline", direction="asc", limit=50):
+            try:
+                deadline = int(hw.get("deadline") or 0)
+            except (TypeError, ValueError):
+                deadline = 0
+            if deadline and deadline < now - week:
+                continue
+            done = homework_done(openid, hw.get("_id"))
+            if kind == "homework" and done:
+                continue
+            rows.append(
+                "- %s；截止：%s；状态：%s；说明：%s"
+                % (
+                    str(hw.get("title") or "未命名作业")[:80],
+                    _fmt_ai_time(deadline) or "未设置",
+                    "已完成" if done else "未完成",
+                    str(hw.get("desc") or "")[:80],
+                )
+            )
+            if len(rows) >= 12:
+                break
+        if rows:
+            parts.append("【作业】" + NL + NL.join(rows))
+
+    if kind in ("activity", "overview", "custom"):
+        rows = []
+        for act in store.find(
+            "activities",
+            lambda a: a.get("category") != "volunteer",
+            sort_by="activityTime",
+            direction="asc",
+            limit=30,
+        ):
+            try:
+                at = int(act.get("activityTime") or 0)
+            except (TypeError, ValueError):
+                at = 0
+            if at and at < now - week:
+                continue
+            rows.append(
+                "- %s；时间：%s；地点：%s；发布人：%s；说明：%s"
+                % (
+                    str(act.get("title") or "未命名活动")[:80],
+                    _fmt_ai_time(at) or "待定",
+                    str(act.get("place") or "待定")[:40],
+                    str(act.get("creatorName") or "")[:30],
+                    str(act.get("content") or "")[:80],
+                )
+            )
+            if len(rows) >= 10:
+                break
+        if rows:
+            parts.append("【活动】" + NL + NL.join(rows))
+
+    if kind in ("volunteer", "overview", "custom"):
+        rows = []
+        for vol in store.find(
+            "activities",
+            lambda a: a.get("category") == "volunteer",
+            sort_by="activityTime",
+            direction="asc",
+            limit=30,
+        ):
+            try:
+                start = int(vol.get("activityTime") or 0)
+            except (TypeError, ValueError):
+                start = 0
+            try:
+                end = int(vol.get("endTime") or start or 0)
+            except (TypeError, ValueError):
+                end = start
+            if end and end < now - 24 * 60 * 60 * 1000:
+                continue
+            rows.append(
+                "- %s；时间：%s%s；地点：%s；组织：%s；名额：%s；说明：%s"
+                % (
+                    str(vol.get("title") or "未命名志愿活动")[:80],
+                    _fmt_ai_time(start) or "待定",
+                    (" 至 " + _fmt_ai_time(end)) if end and end != start else "",
+                    str(vol.get("place") or "待定")[:40],
+                    str(vol.get("organizer") or "")[:40],
+                    str(vol.get("quota") or "")[:20],
+                    str(vol.get("content") or "")[:80],
+                )
+            )
+            if len(rows) >= 10:
+                break
+        if rows:
+            parts.append("【志愿活动】" + NL + NL.join(rows))
+
+    empty = {
+        "homework": "近期没有需要完成的作业。",
+        "activity": "近期没有活动。",
+        "volunteer": "近期没有志愿活动。",
+        "overview": "近期没有作业、活动或志愿活动。",
+        "custom": "近期暂无可供总结的数据。",
+    }.get(kind, "近期暂无数据。")
+    return NL.join(parts), empty
+
+
+@app.post("/api/ai/summary")
+async def ai_summary(request: Request):
+    user, error = _require_user(request)
+    if error:
+        return error
+    row = _ai_settings(user.get("_openid"))
+    if not row or not row.get("keyEnc"):
+        return {"ok": False, "msg": "请先选择模型并保存 API Key"}
+    body = await _json_body(request)
+    kind = str(body.get("kind") or "overview").strip()
+    if kind not in ("homework", "activity", "volunteer", "overview", "custom"):
+        kind = "overview"
+    question = str(body.get("question") or "").strip()[:500]
+    context, empty_text = _ai_context(user.get("_openid"), kind)
+    if not context:
+        return {"ok": True, "text": empty_text}
+    try:
+        api_key = ai.decrypt_key(str(row.get("keyEnc") or ""))
+        text = await ai.summarize(
+            str(row.get("provider") or ""),
+            str(row.get("model") or ""),
+            api_key,
+            kind,
+            context,
+            question,
+        )
+        text = text.strip()
+        if not text:
+            raise RuntimeError("模型没有返回内容")
+        return {"ok": True, "text": text}
+    except Exception as exc:
+        msg = str(exc) or "AI 总结失败"
+        lowered = msg.lower()
+        if "decrypt" in lowered or "base64" in lowered:
+            msg = "API Key 无法解密，请重新保存"
+        if "API Key" not in msg:
+            print("AI 总结失败：", msg)
         return {"ok": False, "msg": msg}
 
 

@@ -74,15 +74,32 @@
   .notice { cursor:pointer; }
   .notice.static { cursor:default; }
   .unread { border-left:3px solid var(--brown); }
+  .ai-fab { position:fixed; right:20px; bottom:22px; z-index:80; width:56px; height:56px; border-radius:50%; border:0; cursor:pointer; color:#fff; background:linear-gradient(145deg,#6d5dfc,#2fb6ff); box-shadow:0 12px 30px rgba(76,80,180,.35); display:grid; place-items:center; transition:transform .2s, box-shadow .2s; }
+  .ai-fab:hover { transform:translateY(-2px) scale(1.03); box-shadow:0 16px 36px rgba(76,80,180,.42); }
+  .ai-fab b { font:700 16px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:.06em; }
+  .ai-fab .ai-spark { position:absolute; top:7px; right:9px; font-size:10px; opacity:.9; }
+  .ai-panel { position:fixed; right:20px; bottom:90px; z-index:79; width:min(390px,calc(100vw - 24px)); max-height:min(72vh,580px); overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; box-shadow:0 20px 50px rgba(60,45,30,.22); }
+  .ai-head { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:16px; }
+  .ai-head button { border:0; background:transparent; color:var(--muted); font-size:22px; line-height:1; padding:0 4px; cursor:pointer; }
+  .ai-status { font-size:11px; color:var(--muted); margin-left:6px; }
+  .ai-actions { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+  .ai-actions .btn { flex:none; }
+  .ai-question-row { display:flex; gap:6px; margin:10px 0; }
+  .ai-question-row input { flex:1; max-width:100%; }
+  .ai-result { white-space:pre-wrap; font-size:13px; line-height:1.7; background:#fbf6ee; border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-height:64px; max-height:300px; overflow:auto; }
+  .ai-result.placeholder { color:var(--muted); }
+  .ai-result a { color:var(--brown); }
+  .ai-setup { display:block; margin-top:10px; font-size:12px; color:var(--brown); }
   footer { text-align:center; color:var(--muted); font-size:12px; padding:20px 0 40px; }
   footer a { color:inherit; text-decoration:none; }
   footer a:hover { text-decoration:underline; }
-  @media (max-width:640px) { .subjects { grid-template-columns:repeat(2,1fr); } .shots img { width:100px; height:100px; } }
+  @media (max-width:640px) { .subjects { grid-template-columns:repeat(2,1fr); } .shots img { width:100px; height:100px; } .ai-fab { right:14px; bottom:16px; width:52px; height:52px; } .ai-panel { right:12px; left:12px; bottom:78px; width:auto; } }
   @media (prefers-color-scheme:dark) {
     :root { --ink:#ece4d8; --muted:#a99c8b; --paper:#14100d; --card:#1d1712; --line:#33281f; }
     .top { background:rgba(20,16,13,.94); }
     input, textarea { background:#241c16; border-color:#3a2d22; }
     .btn.secondary { background:#33261c; color:#d9c8b3; }
+    .ai-result { background:#241c16; }
   }
 </style>
 </head>
@@ -116,6 +133,20 @@
     <div id="view"></div>
   </section>
 </main>
+<button id="ai-fab" class="ai-fab hidden" type="button" aria-label="AI 助手"><span class="ai-spark">✦</span><b>AI</b></button>
+<aside id="ai-panel" class="ai-panel hidden" aria-label="AI 助手">
+  <div class="ai-head"><div><b>AI 助手</b><span id="ai-status" class="ai-status"></span></div><button id="ai-close" type="button" aria-label="关闭">×</button></div>
+  <div class="ai-actions">
+    <button class="btn secondary small" data-ai-kind="homework">最近要完成的作业</button>
+    <button class="btn secondary small" data-ai-kind="activity">最近的活动</button>
+    <button class="btn secondary small" data-ai-kind="volunteer">志愿活动</button>
+    <button class="btn secondary small" data-ai-kind="overview">全部概览</button>
+  </div>
+  <div class="ai-question-row"><input id="ai-question" placeholder="也可以问：这周有哪些作业要交？" autocomplete="off"><button id="ai-ask" class="btn primary small" type="button">问 AI</button></div>
+  <div id="ai-result" class="ai-result placeholder">选择上面的快捷总结，或输入问题。</div>
+  <div id="ai-msg" class="msg"></div>
+  <a id="ai-setup" class="ai-setup" href="/upload/">未配置？去发布页打开「智能填充 → AI 填充」保存模型和 API Key。</a>
+</aside>
 <footer>汇英斋 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">浙ICP备2026103012号</a></footer>
 <script>
 (() => {
@@ -255,12 +286,87 @@
     $("app").classList.add("hidden");
     $("login").classList.remove("hidden");
     $("login-msg").textContent = message || "";
+    $("ai-fab").classList.add("hidden");
+    $("ai-panel").classList.add("hidden");
     setTimeout(() => $("name").focus(), 30);
   }
   function showApp() {
     $("login").classList.add("hidden");
     $("app").classList.remove("hidden");
+    $("ai-fab").classList.remove("hidden");
   }
+  let aiConfigured = false;
+  let aiBusy = false;
+
+  function setAiPanel(open) {
+    $("ai-panel").classList.toggle("hidden", !open);
+    if (open) loadAiSettings();
+  }
+
+  function setAiBusy(busy) {
+    aiBusy = busy;
+    document.querySelectorAll(".ai-actions .btn, #ai-ask").forEach((button) => {
+      button.disabled = busy || !aiConfigured;
+    });
+  }
+
+  async function loadAiSettings() {
+    try {
+      const resp = await api("/me/api/ai/settings");
+      if (resp.status === 401) { showLogin(""); return; }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "读取 AI 配置失败");
+      aiConfigured = !!data.configured;
+      $("ai-status").textContent = aiConfigured
+        ? "已连接 " + (data.keyHint || "****")
+        : "未配置";
+      $("ai-setup").classList.toggle("hidden", aiConfigured);
+      setAiBusy(false);
+    } catch (err) {
+      aiConfigured = false;
+      $("ai-status").textContent = "读取配置失败";
+      $("ai-setup").classList.remove("hidden");
+      setAiBusy(false);
+      setMsg("ai-msg", err.message || "读取 AI 配置失败", true);
+    }
+  }
+
+  async function askAi(kind, question) {
+    if (aiBusy) return;
+    if (!aiConfigured) {
+      setMsg("ai-msg", "请先到发布页配置 AI 模型和 API Key", true);
+      return;
+    }
+    const text = String(question || "").trim();
+    if (kind === "custom" && !text) {
+      setMsg("ai-msg", "请输入问题", true);
+      return;
+    }
+    const result = $("ai-result");
+    result.classList.add("placeholder");
+    result.textContent = "AI 正在总结，请稍候…";
+    setMsg("ai-msg", "");
+    setAiBusy(true);
+    try {
+      const resp = await api("/me/api/ai/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: kind, question: text }),
+      });
+      if (resp.status === 401) { showLogin(""); return; }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "AI 总结失败");
+      result.classList.remove("placeholder");
+      result.innerHTML = linkify(data.text || "");
+    } catch (err) {
+      result.classList.add("placeholder");
+      result.textContent = err.message || "AI 总结失败";
+      setMsg("ai-msg", err.message || "AI 总结失败", true);
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function checkSession() {
     try {
       const resp = await fetch("/me/api/session", { credentials: "same-origin", cache: "no-store" });
@@ -710,6 +816,20 @@
   $("login-btn").addEventListener("click", login);
   $("studentId").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
   $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("studentId").focus(); });
+  $("ai-fab").addEventListener("click", () => setAiPanel($("ai-panel").classList.contains("hidden")));
+  $("ai-close").addEventListener("click", () => setAiPanel(false));
+  $("ai-ask").addEventListener("click", () => askAi("custom", $("ai-question").value));
+  $("ai-panel").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-ai-kind]");
+    if (button) askAi(button.dataset.aiKind, "");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setAiPanel(false); });
+  document.addEventListener("click", (e) => {
+    const panel = $("ai-panel");
+    if (panel.classList.contains("hidden")) return;
+    if (panel.contains(e.target) || $("ai-fab").contains(e.target)) return;
+    setAiPanel(false);
+  });
   checkSession();
 })();
 </script>
