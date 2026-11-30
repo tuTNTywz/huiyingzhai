@@ -237,6 +237,8 @@ sudo tar czf /root/huiyingzhai-panel-$(date +%F).tar.gz -C /var/lib/huiyingzhai-
 | GET/POST/DELETE | `/api/ai/settings` | 读取/保存/删除当前用户的 AI 模型与加密 API Key |
 | POST | `/api/ai/fill` | 用当前用户的 API Key 调用模型，返回结构化发布字段 |
 
+普通填充和 AI 填充都支持多学科文本：同时识别多个科目后分别填入对应学科表单，再用「批量发布」一次发送。
+
 网页发布页右上角「📋 智能填充」支持两种模式：
 
 - 普通填充：本地规则识别，不上传文字、不调用外部服务；

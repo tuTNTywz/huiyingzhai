@@ -903,6 +903,7 @@ MANUAL_HTML = """<!doctype html>
     <div class="tip">发布页右上角有「📋 智能填充」悬浮球：粘贴文字后，普通模式用本地规则识别；点「切换到 AI 填充」可使用自己的 API Key 和常用模型识别。</div>
     <div class="tip">AI 填充可选 DeepSeek、通义千问、Kimi、GLM、GPT、SiliconFlow 等常用模型。Key 加密保存在服务器，只显示尾号；可随时更换模型、更新或清除 Key，费用由自己的 API 账号承担。</div>
     <div class="tip">AI 填充会尽量保留原文的 emoji、表情、换行和分段；输出前会整理多余空行，方便直接阅读和发布。</div>
+    <div class="tip">普通填充和 AI 填充都支持多学科：粘贴内容里同时出现多个科目（如「高数：… 英语：…」）时，会分别填到对应学科表单，之后点「批量发布」一次发送。</div>
   </section>
 
   <section id="attach" class="section reveal">
@@ -1285,6 +1286,11 @@ UPLOAD_HTML = """<!doctype html>
   let subjectOptions = [];
   let historyContext = null;
   let historyRecords = [];
+  const SUBJECT_ALIASES = {
+    english: ["英语"], math: ["数学", "高数"], psychology: ["心理"],
+    ai: ["人工智能", "AI"], physics: ["物理"], defense: ["国防"],
+    ideology: ["思政", "思想道德"], pe: ["体育"], career: ["职业", "生涯"],
+  };
 
   function api(path, options) {
     options = options || {};
@@ -1579,6 +1585,87 @@ UPLOAD_HTML = """<!doctype html>
     return text.trim();
   }
 
+  function splitSubjectSections(text) {
+    const entries = [];
+    (subjectOptions || []).forEach((item) => {
+      const aliases = [item.name].concat(SUBJECT_ALIASES[item.key] || []);
+      aliases.forEach((alias) => { if (alias) entries.push({ key: item.key, alias: alias }); });
+    });
+    if (entries.length < 2) return [];
+    entries.sort((a, b) => b.alias.length - a.alias.length);
+    const pattern = new RegExp(entries.map((item) => item.alias).join('|'), 'g');
+    const matches = [];
+    let match;
+    while ((match = pattern.exec(text))) {
+      const hit = entries.find((item) => item.alias === match[0]);
+      if (hit) matches.push({ key: hit.key, index: match.index, end: match.index + match[0].length });
+      if (match.index === pattern.lastIndex) pattern.lastIndex += 1;
+    }
+    const grouped = {};
+    matches.forEach((item, index) => {
+      const next = matches[index + 1] ? matches[index + 1].index : text.length;
+      let body = text.slice(item.end, next).trim().replace(/^[：:\-\s]+/, '').trim();
+      if (!body) return;
+      grouped[item.key] = (grouped[item.key] ? grouped[item.key] + '\\n' : '') + body;
+    });
+    return Object.keys(grouped).map((key) => ({ key: key, body: grouped[key] }));
+  }
+
+  function fillSubjectSections(sections, source) {
+    if (!Array.isArray(sections) || !sections.length) return false;
+    if (historyContext && historyContext.kind === 'subject') resetHistory('subject');
+    const multiple = sections.length > 1;
+    let filled = 0;
+    let first = null;
+    sections.forEach((section) => {
+      const card = subjectCard(section.key);
+      if (!card) return;
+      const fields = parsePaste(section.body);
+      const title = multiple ? '学科作业' : (fields.title || (section.body.split('\\n')[0] || '学科作业'));
+      const metaLine = /^\s*(标题|名称|截止|截止时间|时间|开始时间|结束时间|地点|地址|科目|学科)\s*[:：]/;
+      const bodyContent = section.body.split(String.fromCharCode(10)).filter((line) => !metaLine.test(line)).join(String.fromCharCode(10)).trim();
+      const content = normalizeContent(fields.content || bodyContent || section.body);
+      const deadline = parsePasteDate(fields.deadline || fields.time, 'deadline');
+      card.querySelector('.sf-title').value = title.trim() || '学科作业';
+      card.querySelector('.sf-content').value = content;
+      card.querySelector('.sf-deadline').value = deadline;
+      card.querySelector('.sf-files').value = '';
+      card.querySelector('.sf-msg').textContent = (source || '') + '已填充，请检查后发布';
+      filled += 1;
+      if (!first) first = card;
+    });
+    if (!filled) return false;
+    $('paste-panel').classList.add('hidden');
+    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setMsg('subject-msg', '已填充 ' + filled + ' 个学科，可点批量发布');
+    return true;
+  }
+
+  function fillSubjectItems(items) {
+    if (!Array.isArray(items) || !items.length) return false;
+    if (historyContext && historyContext.kind === 'subject') resetHistory('subject');
+    const multiple = items.length > 1;
+    let filled = 0;
+    let first = null;
+    items.forEach((item) => {
+      const key = resolveSubject({ subject: item.subject || '' }, String(item.subject || ''));
+      const card = subjectCard(key);
+      if (!card) return;
+      card.querySelector('.sf-title').value = multiple ? '学科作业' : (item.title || '学科作业');
+      card.querySelector('.sf-content').value = normalizeContent(item.content || '');
+      card.querySelector('.sf-deadline').value = parsePasteDate(item.deadline || '', 'deadline');
+      card.querySelector('.sf-files').value = '';
+      card.querySelector('.sf-msg').textContent = 'AI 已填充，请检查后发布';
+      filled += 1;
+      if (!first) first = card;
+    });
+    if (!filled) return false;
+    $('paste-panel').classList.add('hidden');
+    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setMsg('subject-msg', 'AI 已填充 ' + filled + ' 个学科，可点批量发布');
+    return true;
+  }
+
   function applyPasteFields(type, fields, text) {
     const card = $(type === "homework" ? "homework-card" : type + "-card");
     if (!card || card.classList.contains("hidden")) {
@@ -1659,6 +1746,11 @@ UPLOAD_HTML = """<!doctype html>
   function fillPaste() {
     const text = $("paste-input").value.trim();
     if (!text) { setMsg("paste-msg", "请先粘贴内容", true); return; }
+    const sections = splitSubjectSections(text);
+    if (sections.length > 1) {
+      fillSubjectSections(sections, '普通填充');
+      return;
+    }
     const type = detectPasteType(text);
     if (!type) { setMsg("paste-msg", "未识别类型，请加上类型关键词", true); return; }
     const fields = parsePaste(text);
@@ -1802,6 +1894,10 @@ UPLOAD_HTML = """<!doctype html>
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "AI 填充失败");
       const fields = data.fields || {};
+      if (fields.type === "subject_multi" || Array.isArray(fields.items)) {
+        if (!fillSubjectItems(fields.items || [])) throw new Error("AI 未填充到任何学科表单");
+        return;
+      }
       const type = fields.type;
       if (!PASTE_TYPE_NAMES[type]) throw new Error("AI 未识别出发布类型");
       fields.title = fields.title || "";

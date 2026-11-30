@@ -5,7 +5,7 @@ import base64
 import hashlib
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,7 +16,10 @@ from nacl.utils import random as nacl_random
 from .config import config
 
 NL = chr(10)
-CN_TZ = ZoneInfo("Asia/Shanghai")
+try:
+    CN_TZ = ZoneInfo("Asia/Shanghai")
+except Exception:
+    CN_TZ = timezone(timedelta(hours=8), "Asia/Shanghai")
 
 # 只允许列表内的 OpenAI 兼容服务，避免用户传入任意 URL 造成 SSRF
 PROVIDERS = {
@@ -144,6 +147,9 @@ def _normalize_type(value: Any) -> str:
         "通知": "notice",
         "subject": "subject",
         "学科任务": "subject",
+        "subject_multi": "subject_multi",
+        "多学科": "subject_multi",
+        "多学科作业": "subject_multi",
     }
     return mapping.get(text, "")
 
@@ -190,7 +196,7 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
             "你是班级发布助手。请从用户提供的文字中提取发布信息，只输出一个 JSON 对象，",
             "不要输出 Markdown、代码块或解释。当前时间：" + now_label() + "。",
             "遇到今天、明天、周五、下周等相对时间，必须换算成绝对时间。字段：",
-            "type: homework（作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（学科任务）之一；",
+            "type: homework（作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（学科任务）/ subject_multi（多学科作业）之一；",
             "title: 标题；content: 完整正文或说明；",
             "deadline: 截止时间；time: 活动或志愿开始时间；end: 结束时间；",
             "时间格式统一为 YYYY-MM-DD HH:mm，不要带时区或秒；",
@@ -200,6 +206,9 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
             "尽量保留原文中的 emoji、表情符号、换行、列表和语气，不要主动删除或用文字替代 emoji。",
             "content 尽量保留原文完整内容，不要概括、不要省略；按语义分成短段落，方便阅读。",
             "title 也保留原文中的 emoji 和关键词。",
+            "如果原文同时包含多个学科（例如数学、英语各自有内容），type 填 subject_multi，",
+            "并输出 items 数组，每个学科一项：{subject, title, content, deadline}，",
+            "每个学科的 content 只保留该学科原文内容并保留 emoji；不要合并成一个学科。",
         ]
     )
     content = await _chat_completion(
@@ -214,8 +223,28 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
         temperature=0.1,
     )
     data = _extract_json(content)
+    raw_type = _normalize_type(data.get("type"))
+    items = data.get("items")
+    if raw_type == "subject_multi" or isinstance(items, list):
+        cleaned = []
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            subject = str(item.get("subject") or "").strip()
+            if not subject:
+                continue
+            cleaned.append(
+                {
+                    "subject": subject,
+                    "title": str(item.get("title") or "").strip(),
+                    "content": str(item.get("content") or "").strip(),
+                    "deadline": str(item.get("deadline") or "").strip(),
+                }
+            )
+        if cleaned:
+            return {"type": "subject_multi", "items": cleaned}
     result = {
-        "type": _normalize_type(data.get("type")),
+        "type": raw_type,
         "title": str(data.get("title") or "").strip(),
         "content": str(data.get("content") or "").strip(),
         "deadline": str(data.get("deadline") or "").strip(),

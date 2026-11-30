@@ -4,7 +4,7 @@ from __future__ import annotations
 import hmac
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -17,7 +17,10 @@ from .api import SUBJECT_KEYS, SUBJECT_NAMES, cleanup_expired_notices, handle_ac
 from .config import config
 
 INLINE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
-CN_TZ = ZoneInfo("Asia/Shanghai")
+try:
+    CN_TZ = ZoneInfo("Asia/Shanghai")
+except Exception:
+    CN_TZ = timezone(timedelta(hours=8), "Asia/Shanghai")
 NL = chr(10)
 
 
