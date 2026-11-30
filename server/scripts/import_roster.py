@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # 导入学号名单到 SQLite（支持 JSON 数组或 JSON Lines）
 # 用法：python scripts/import_roster.py [文件路径]
-# 默认读取仓库根目录的 roster_import.json
+# 必须传入名单文件路径（不在仓库中保存真实名单）
 from __future__ import annotations
 
 import json

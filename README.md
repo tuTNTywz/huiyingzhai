@@ -6,11 +6,10 @@
 
 ```
 .
-├── server/             # Ubuntu 自建后端（Python + FastAPI + SQLite）
-│   ├── app/            # 服务端代码
-│   ├── deploy/         # systemd / Nginx / 安装脚本 / 网页一键部署面板
-│   └── README.md       # 部署与运维文档
-└── roster_import.json  # 学号名单（JSON Lines）
+└── server/             # Ubuntu 自建后端（Python + FastAPI + SQLite）
+    ├── app/            # 服务端代码
+    ├── deploy/         # systemd / Nginx / 安装脚本 / 网页一键部署面板
+    └── README.md       # 部署与运维文档
 ```
 
 ## 快速开始
@@ -23,7 +22,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env               # 修改 BASE_URL 等
-python scripts/import_roster.py ../roster_import.json
+python scripts/import_roster.py /path/to/roster.json   # 可选：导入班级名单
 python -m app
 ```
 

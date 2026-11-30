@@ -244,7 +244,7 @@ PAGE_TOOLBAR = """<div id="hyz-page-tool" class="hyz-page-tool">
       });
       var data = await resp.json().catch(function () { return {}; });
       if (resp.status === 401) {
-        location.href = '/me/?next=' + encodeURIComponent(location.pathname);
+        location.href = '/upload/';
         return;
       }
       if (!resp.ok) {
@@ -2509,44 +2509,7 @@ UPLOAD_HTML = """<!doctype html>
 </html>
 """
 
-MY_HTML = """<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>我的 · 汇英斋</title>
-<link rel="icon" href="data:,">
-<style>
-  body { margin: 0; font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; background: #f5f1e8; color: #2f2a24; }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 18px; }
-  .home { color: #8a7a68; text-decoration: none; font-size: 13px; }
-  h1 { font-family: "Songti SC", "Noto Serif CJK SC", serif; font-size: 28px; margin: 14px 0 8px; }
-  .card { background: #fffaf2; border: 1px solid #e8ddcc; border-radius: 16px; padding: 22px; margin-top: 18px; }
-  .card p { margin: 0 0 10px; }
-  .card p:last-child { margin-bottom: 0; }
-  .links { margin-top: 18px; }
-  .links a { display: inline-block; margin: 0 8px 8px 0; padding: 9px 16px; border-radius: 10px; background: #9c6b4a; color: #fff; text-decoration: none; font-size: 14px; }
-  @media (prefers-color-scheme: dark) { body { background: #14100d; color: #ece4d8; } .card { background: #1d1712; border-color: #33281f; } .home { color: #a99c8b; } }
-</style>
-</head>
-<body>
-<main>
-  <a class="home" href="/">← 汇英斋</a>
-  <h1>我的</h1>
-  <div class="card">
-    <p>网页数据上传：打开 <b>/upload/</b>，用班级名单中的 <b>姓名 + 学号</b> 登录后发布。</p>
-    <p>部署控制：管理员打开 <b>/deploy/</b>，用姓名 + 学号登录后操作。</p>
-  </div>
-  <div class="links">
-    <a href="/intro/">项目介绍</a>
-    <a href="/manual/">使用说明书</a>
-  </div>
-  <footer style="text-align:center;padding:20px 12px 8px;font-size:12px;color:inherit;opacity:.65">
-    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">浙ICP备2026103012号</a>
-  </footer>
-</main>
-</body>
-</html>"""
+
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2718,7 +2681,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         raw_path = urlparse(self.path).path
-        for prefix in ("/deploy", "/me", "/intro", "/manual", "/upload", "/huiyingzhai"):
+        for prefix in ("/deploy", "/intro", "/manual", "/upload", "/huiyingzhai"):
             if raw_path == prefix:
                 self._send(301, "", extra_headers=[("Location", prefix + "/")])
                 return
@@ -2753,9 +2716,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         if area == "/deploy" and path in ("/", "/index.html"):
             self._send(200, load_deploy_bytes(), "text/html; charset=utf-8")
-            return
-        if area == "/me" and path in ("/", "/index.html"):
-            self._send(200, MY_HTML, "text/html; charset=utf-8")
             return
         if area == "" and path in ("/upload", "/upload/", "/upload/index.html"):
             self._send(200, UPLOAD_HTML, "text/html; charset=utf-8")

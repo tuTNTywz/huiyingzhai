@@ -40,7 +40,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env               # 修改 BASE_URL 等
-python scripts/import_roster.py ../roster_import.json
+python scripts/import_roster.py /path/to/roster.json   # 可选：导入班级名单
 python -m app
 ```
 
@@ -87,7 +87,7 @@ sudo apt-get install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d 你的域名
 ```
 
-站点需要包含 `/`、`/huiyingzhai/`、`/upload/`、`/deploy/`、`/intro/`、`/manual/`、`/me/`、`/api/` 和 `/uploads/` 的反代，`deploy/nginx.conf` 已包含完整示例。
+站点需要包含 `/`、`/huiyingzhai/`、`/upload/`、`/deploy/`、`/intro/`、`/manual/`、`/me/api/`（面板内部接口，不是页面）、`/api/` 和 `/uploads/` 的反代，`deploy/nginx.conf` 已包含完整示例。
 
 ### 4. 学号名单
 
