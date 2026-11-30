@@ -108,6 +108,29 @@ async def remove_files(records: Any) -> None:
         await delete_uploads(file_ids)
 
 
+async def remove_unused_files(file_ids: Any) -> None:
+    """删除附件前检查其他记录是否仍引用，避免批量发布的共享附件被误删。"""
+    wanted = {str(fid) for fid in (file_ids or []) if fid}
+    if not wanted:
+        return
+    used = set()
+    for collection in (
+        "homeworks",
+        "subject_tasks",
+        "activities",
+        "notifications",
+        "posts",
+        "post_replies",
+    ):
+        for doc in store.find(collection):
+            for item in doc.get("attachments") or []:
+                if isinstance(item, dict) and str(item.get("fileID") or "") in wanted:
+                    used.add(str(item.get("fileID")))
+    remaining = [fid for fid in wanted if fid not in used]
+    if remaining:
+        await delete_uploads(remaining)
+
+
 NOTICE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
 
@@ -152,6 +175,7 @@ WRITE_ACTIONS = {
     "publishActivity",
     "publishVolunteer",
     "deleteActivity",
+    "republish",
     "publishNotice",
     "deleteNotice",
     "createPost",
@@ -183,6 +207,40 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
 
     # ===== 学科板块：名单指定的课代表（或班委/管理员）发布任务通知 =====
     if action == "publishSubjectTask":
+        batch = data.get("subjects")
+        if isinstance(batch, list) and batch:
+            subjects = []
+            for key in batch:
+                key = str(key or "")
+                if key not in SUBJECT_KEYS:
+                    return {"ok": False, "msg": "板块不存在"}
+                if key not in subjects:
+                    subjects.append(key)
+            for key in subjects:
+                if not is_rep_of(user.get("studentId"), key) and not is_manager(user):
+                    return {"ok": False, "msg": "只能发布你负责的科目"}
+            title = "学科作业" if len(subjects) > 1 else (_trim(data.get("title")) or "学科作业")
+            attachments = normalize_attachments(data.get("attachments"))
+            content = _trim(data.get("content"))
+            deadline = _int(data.get("deadline"))
+            ids = []
+            for key in subjects:
+                task = store.insert(
+                    "subject_tasks",
+                    {
+                        "subject": key,
+                        "title": title,
+                        "content": content,
+                        "deadline": deadline,
+                        "attachments": attachments,
+                        "creatorOpenid": openid,
+                        "creatorName": user.get("nickname"),
+                        "createTime": _now_ms(),
+                    },
+                )
+                ids.append(task["_id"])
+            return {"ok": True, "ids": ids, "count": len(ids)}
+
         subject = data.get("subject")
         if subject not in SUBJECT_KEYS:
             return {"ok": False, "msg": "板块不存在"}
@@ -241,11 +299,16 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         if not allowed and not is_manager(user):
             return {"ok": False, "msg": "无权删除该任务通知"}
 
+        file_ids = [
+            item.get("fileID")
+            for item in (task.get("attachments") or [])
+            if isinstance(item, dict)
+        ]
         store.remove("subject_tasks", task.get("_id"))
         # 同步移除该任务产生的站内通知
         store.remove_where("notifications", lambda n: n.get("taskId") == task.get("_id"))
-        # 一并清理附件
-        await remove_files([task])
+        # 只清理不再被其他记录引用的附件（批量发布可能共享附件）
+        await remove_unused_files(file_ids)
         return {"ok": True}
 
     # ===== 班级作业 =====
@@ -384,6 +447,143 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         store.remove("notifications", notice.get("_id"))
         await remove_files([notice])
         return {"ok": True}
+
+    if action == "listHistory":
+        kind = str(data.get("kind") or "")
+        if kind == "homework":
+            rows = store.find("homeworks", sort_by="createTime", direction="desc", limit=100)
+        elif kind == "activity":
+            rows = store.find(
+                "activities",
+                lambda a: a.get("category") != "volunteer",
+                sort_by="createTime",
+                direction="desc",
+                limit=100,
+            )
+        elif kind == "volunteer":
+            rows = store.find(
+                "activities",
+                lambda a: a.get("category") == "volunteer",
+                sort_by="createTime",
+                direction="desc",
+                limit=100,
+            )
+        elif kind == "notice":
+            rows = store.find(
+                "notifications",
+                lambda n: n.get("type") == "notice",
+                sort_by="createTime",
+                direction="desc",
+                limit=100,
+            )
+        elif kind == "subject":
+            rows = store.find(
+                "subject_tasks", sort_by="createTime", direction="desc", limit=100
+            )
+        else:
+            return {"ok": False, "msg": "不支持的历史类型"}
+        return {"ok": True, "list": rows}
+
+    if action == "republish":
+        kind = str(data.get("kind") or "")
+        record_id = str(data.get("id") or "")
+        payload = data.get("data") if isinstance(data.get("data"), dict) else {}
+        now = _now_ms()
+        if kind == "homework":
+            if not is_manager(user):
+                return {"ok": False, "msg": "仅班委或管理员可更新作业"}
+            record = get_doc_or_none("homeworks", record_id)
+            if not record:
+                return {"ok": False, "msg": "作业不存在"}
+            fields = {
+                "title": _trim(payload.get("title")) or record.get("title"),
+                "desc": _trim(payload.get("desc")) if "desc" in payload else record.get("desc", ""),
+                "deadline": _int(payload.get("deadline")),
+                "createTime": now,
+                "updateTime": now,
+            }
+            if "attachments" in payload:
+                fields["attachments"] = normalize_attachments(payload.get("attachments"))
+            updated = store.update("homeworks", record.get("_id"), fields)
+            return {"ok": True, "id": updated.get("_id")}
+        if kind == "activity":
+            if not is_manager(user):
+                return {"ok": False, "msg": "仅班委或管理员可更新活动"}
+            record = get_doc_or_none("activities", record_id)
+            if not record:
+                return {"ok": False, "msg": "活动不存在"}
+            updated = store.update(
+                "activities",
+                record.get("_id"),
+                {
+                    "title": _trim(payload.get("title")) or record.get("title"),
+                    "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
+                    "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
+                    "activityTime": _int(payload.get("activityTime")),
+                    "createTime": now,
+                    "updateTime": now,
+                },
+            )
+            return {"ok": True, "id": updated.get("_id")}
+        if kind == "volunteer":
+            if not is_manager(user):
+                return {"ok": False, "msg": "仅班委或管理员可更新志愿活动"}
+            record = get_doc_or_none("activities", record_id)
+            if not record:
+                return {"ok": False, "msg": "志愿活动不存在"}
+            start = _int(payload.get("activityTime"))
+            end = _int(payload.get("endTime"))
+            if start and end and end < start:
+                return {"ok": False, "msg": "结束时间不能早于开始时间"}
+            updated = store.update(
+                "activities",
+                record.get("_id"),
+                {
+                    "title": _trim(payload.get("title")) or record.get("title"),
+                    "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
+                    "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
+                    "activityTime": start,
+                    "endTime": end,
+                    "createTime": now,
+                    "updateTime": now,
+                },
+            )
+            return {"ok": True, "id": updated.get("_id")}
+        if kind == "notice":
+            if not is_manager(user):
+                return {"ok": False, "msg": "仅班委或管理员可更新通知"}
+            record = get_doc_or_none("notifications", record_id)
+            if not record or record.get("type") != "notice":
+                return {"ok": False, "msg": "通知不存在"}
+            fields = {
+                "title": _trim(payload.get("title")) or record.get("title"),
+                "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
+                "createTime": now,
+                "updateTime": now,
+            }
+            if "attachments" in payload:
+                fields["attachments"] = normalize_attachments(payload.get("attachments"))
+            updated = store.update("notifications", record.get("_id"), fields)
+            return {"ok": True, "id": updated.get("_id")}
+        if kind == "subject":
+            record = get_doc_or_none("subject_tasks", record_id)
+            if not record:
+                return {"ok": False, "msg": "学科任务不存在"}
+            subject = record.get("subject")
+            if not is_rep_of(user.get("studentId"), subject) and not is_manager(user):
+                return {"ok": False, "msg": "只能更新你负责的科目"}
+            fields = {
+                "title": _trim(payload.get("title")) or record.get("title"),
+                "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
+                "deadline": _int(payload.get("deadline")),
+                "createTime": now,
+                "updateTime": now,
+            }
+            if "attachments" in payload:
+                fields["attachments"] = normalize_attachments(payload.get("attachments"))
+            updated = store.update("subject_tasks", record.get("_id"), fields)
+            return {"ok": True, "id": updated.get("_id")}
+        return {"ok": False, "msg": "不支持的更新类型"}
 
     # 通知中心：站内通知统一由服务端返回
     if action == "fetchHomeworkNotices":
