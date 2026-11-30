@@ -623,7 +623,7 @@
       "<div>课程安排</div><div>" + esc(st.schedule || "待设置") + "</div>" +
       "<div>课代表</div><div>" + esc(rp.name ? rp.name + "（" + (rp.studentId || "") + "）" : "暂未设置") + "</div></div></div>" +
       searchBar("subject", "搜索任务标题、内容、发布人…") +
-      '<div class="section-head">任务通知 ' + (isAdmin() || reps().indexOf(key) >= 0 ? publishLink("发布学科任务", "subject-card") : "") + "</div>" +
+      '<div class="section-head">任务通知 ' + (isAdmin() || reps().indexOf(key) >= 0 ? publishLink("发布通知", "subject-" + key) : "") + "</div>" +
       (taskHtml || empty("本科目暂无任务通知")) + searchEmpty();
   }
 
