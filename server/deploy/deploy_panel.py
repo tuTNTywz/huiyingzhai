@@ -897,8 +897,8 @@ MANUAL_HTML = """<!doctype html>
       </tbody>
     </table>
     <div class="tip">发布后网页版立即显示，并按配置推送微信/QQ 机器人通知。作业截止时间、活动时间和志愿活动时间均为选填；列表以发布时间排序。</div>
-    <div class="tip">学科发布按科目摊开成独立卡片；每科都有「发布通知」「批量发布」「历史记录」三个按钮，点「发布通知」进入该科目自己的发布页面。</div>
-    <div class="tip">「批量发布」仅用于学科作业：可同时选择多个学科，每个学科生成一条独立记录，标题统一为「学科作业」，在网页各学科板块分别显示。</div>
+    <div class="tip">学科发布按科目完全摊开：每个学科都有自己的标题、内容、截止时间、附件和「发布通知 / 批量发布 / 历史记录」按钮，网页学科板块的发布入口会直接跳到对应科目表单。</div>
+    <div class="tip">「批量发布」仅用于学科作业：直接扫描所有学科表单，把已经填写标题的学科一起发送；多个学科同时发布时标题统一为「学科作业」，在网页各学科板块分别显示。</div>
     <div class="tip">每个发布表单都有「历史记录」：选择一条旧记录填充后发布，会更新原记录并把时间改为现在，不会新建重复记录。</div>
     <div class="tip">发布页右上角有「📋 智能填充」悬浮球：粘贴文字后，普通模式用本地规则识别；点「切换到 AI 填充」可使用自己的 API Key 和常用模型识别。</div>
     <div class="tip">AI 填充可选 DeepSeek、通义千问、Kimi、GLM、GPT、SiliconFlow 等常用模型。Key 加密保存在服务器，只显示尾号；可随时更换模型、更新或清除 Key，费用由自己的 API 账号承担。</div>
@@ -1073,12 +1073,14 @@ UPLOAD_HTML = """<!doctype html>
   .tag.current { background: #9c6b4a; color: #fff; }
   .form-card { display: grid; gap: 0; scroll-margin-top: 18px; }
   .form-actions { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .subject-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .subject-forms { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .subject-form { border: 1px solid #eadfd0; border-radius: 14px; padding: 14px; background: #fffdf9; scroll-margin-top: 18px; }
+  .subject-form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .subject-form-head b { font-size: 15px; }
+  .subject-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .subject-item { border: 1px solid #eadfd0; border-radius: 12px; padding: 12px; background: #fffdf9; }
   .subject-item-name { font-weight: 700; font-size: 14px; }
   .subject-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .back-link { border: 0; background: transparent; color: #9c6b4a; padding: 0; margin: 0 0 8px; font-size: 13px; cursor: pointer; }
-  .subject-editor-title { margin: 0 0 10px; font-size: 16px; }
   .batch-box { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; border: 1px dashed #dfcfba; border-radius: 10px; padding: 10px; margin: 4px 0 10px; }
   .batch-box label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
   .batch-box input { width: auto; max-width: none; }
@@ -1114,7 +1116,7 @@ UPLOAD_HTML = """<!doctype html>
     input { max-width: 100%; }
     .paste-fab { top: 12px; right: 12px; padding: 9px 13px; }
     .paste-panel { top: 62px; right: 12px; width: calc(100vw - 24px); }
-    .batch-box, .subject-list { grid-template-columns: 1fr; }
+    .subject-forms { grid-template-columns: 1fr; }
   }
   @media (prefers-color-scheme: dark) {
     body { background: #14100d; color: #ece4d8; }
@@ -1127,7 +1129,7 @@ UPLOAD_HTML = """<!doctype html>
     .paste-panel { background: #1d1712; border-color: #33281f; }
     .paste-head button, .paste-hint, .paste-detect { color: #a99c8b; }
     .batch-box { border-color: #3a2d22; }
-    .subject-item { background: #241c16; border-color: #3a2d22; }
+    .subject-form { background: #241c16; border-color: #3a2d22; }
       .history-box { background: #1d1712; border-color: #33281f; }
     .history-head button, .history-hint, .history-item-meta { color: #a99c8b; }
     .history-item { border-bottom-color: #3a2d22; }
@@ -1255,42 +1257,12 @@ UPLOAD_HTML = """<!doctype html>
 
       <div id="subject-card" class="card form-card hidden">
         <h2>学科发布</h2>
-        <div id="subject-list" class="subject-list"></div>
-
-        <div id="subject-editor" class="hidden">
-          <button id="sub-back" class="back-link" type="button">← 返回学科列表</button>
-          <h3 id="subject-editor-title" class="subject-editor-title"></h3>
-          <label for="sub-title">标题</label>
-          <input id="sub-title" placeholder="如：第三单元作业提交提醒">
-          <label for="sub-content">内容</label>
-          <textarea id="sub-content" placeholder="填写任务要求、提交方式等…"></textarea>
-          <label for="sub-deadline">截止时间（选填）</label>
-          <input id="sub-deadline" type="datetime-local">
-          <label for="sub-files">附件（最多 5 个，单个 ≤20MB）</label>
-          <input id="sub-files" type="file" multiple>
-          <div class="form-actions">
-            <button id="sub-submit" class="primary" type="button">发布通知</button>
-            <button id="sub-batch-open" class="secondary" type="button">批量发布</button>
-            <button id="sub-history" class="secondary" type="button">历史记录</button>
-          </div>
-          <div id="sub-msg" class="msg"></div>
+        <div class="row" style="justify-content:space-between; margin-bottom:10px">
+          <div class="sub" style="margin:0">每科独立填写；批量发布会发送所有已填标题的学科。</div>
+          <button id="subject-batch-all" class="secondary" type="button">批量发布已填学科</button>
         </div>
-
-        <div id="subject-batch-editor" class="hidden">
-          <button id="batch-back" class="back-link" type="button">← 返回学科列表</button>
-          <h3 class="subject-editor-title">批量发布学科作业</h3>
-          <div id="subject-batch-box" class="batch-box"></div>
-          <label for="batch-title">标题（固定为学科作业）</label>
-          <input id="batch-title" value="学科作业" readonly>
-          <label for="batch-content">内容</label>
-          <textarea id="batch-content" placeholder="本次学科作业的共同内容…"></textarea>
-          <label for="batch-deadline">截止时间（选填）</label>
-          <input id="batch-deadline" type="datetime-local">
-          <label for="batch-files">附件（最多 5 个，单个 ≤20MB）</label>
-          <input id="batch-files" type="file" multiple>
-          <div class="form-actions"><button id="batch-submit" class="primary" type="button">批量发布学科作业</button></div>
-          <div id="batch-msg" class="msg"></div>
-        </div>
+        <div id="subject-forms" class="subject-forms"></div>
+        <div id="subject-msg" class="msg"></div>
       </div>
     </div>
   </section>
@@ -1310,7 +1282,6 @@ UPLOAD_HTML = """<!doctype html>
   let user = '';
   let identity = null;
   let subjects = [];
-  let subjectKey = '';
   let subjectOptions = [];
   let historyContext = null;
   let historyRecords = [];
@@ -1368,7 +1339,7 @@ UPLOAD_HTML = """<!doctype html>
 
   function scrollToTarget() {
     const target = (location.hash || '').replace('#', '');
-    if (!target || target.indexOf('subject-') === 0) return;
+    if (!target) return;
     const el = document.getElementById(target);
     if (!el || el.classList.contains('hidden')) {
       if (target.endsWith('-card')) setMsg('app-msg', '当前身份没有该发布权限', true);
@@ -1655,10 +1626,21 @@ UPLOAD_HTML = """<!doctype html>
         setMsg("paste-msg", "未识别到有权限的学科，请在内容中写明科目", true);
         return false;
       }
-      openSubjectEditor(key, false, false);
-      set("sub-title", title);
-      set("sub-content", content);
-      set("sub-deadline", parsePasteDate(fields.deadline || fields.time, "deadline"));
+      const card = subjectCard(key);
+      if (!card) {
+        setMsg("paste-msg", "找不到该学科的发布表单", true);
+        return false;
+      }
+      if (historyContext && historyContext.kind === "subject") resetHistory("subject");
+      card.querySelector(".sf-files").value = "";
+      const subjectTitle = card.querySelector(".sf-title");
+      const subjectContent = card.querySelector(".sf-content");
+      const subjectDeadline = card.querySelector(".sf-deadline");
+      if (title) { subjectTitle.value = title; filled += 1; }
+      if (content) { subjectContent.value = content; filled += 1; }
+      const deadline = parsePasteDate(fields.deadline || fields.time, "deadline");
+      if (deadline) { subjectDeadline.value = deadline; filled += 1; }
+      card.querySelector(".sf-msg").textContent = "AI 已填充，请检查后发布";
     } else if (type === "notice") {
       set("notice-title", title);
       set("notice-content", content);
@@ -1862,8 +1844,7 @@ UPLOAD_HTML = """<!doctype html>
     $('paste-fab').classList.toggle('hidden', !canPublish);
     if (!canPublish) $('paste-panel').classList.add('hidden');
     const allowed = admin ? subjects : subjects.filter((item) => reps.indexOf(item.key) >= 0);
-    renderSubjectList(allowed);
-    openSubjectFromHash();
+    renderSubjectForms(allowed);
     if (!study && !committee && !canSub) {
       setMsg('app-msg', '当前身份没有上传权限；仅班委/课代表可上传', true);
     }
@@ -1988,91 +1969,101 @@ UPLOAD_HTML = """<!doctype html>
     return hit ? hit.name : key;
   }
 
-  function renderSubjectList(allowed) {
+  function subjectCard(key) {
+    return document.querySelector('.subject-form[data-subject="' + String(key || '').replace(/"/g, '') + '"]');
+  }
+
+  function renderSubjectForms(allowed) {
     subjectOptions = allowed || [];
-    const list = $('subject-list');
-    list.innerHTML = subjectOptions.map((item) =>
-      '<div class="subject-item"><div class="subject-item-name">' + esc(item.name) + '</div>' +
-      '<div class="subject-item-actions">' +
-      '<button class="primary small" type="button" data-subject-open="' + esc(item.key) + '">发布通知</button>' +
-      '<button class="secondary small" type="button" data-subject-batch="' + esc(item.key) + '">批量发布</button>' +
-      '<button class="secondary small" type="button" data-subject-history="' + esc(item.key) + '">历史记录</button>' +
-      '</div></div>'
+    const container = $('subject-forms');
+    container.innerHTML = subjectOptions.map((item) =>
+      '<section class="subject-form" id="subject-' + esc(item.key) + '" data-subject="' + esc(item.key) + '">' +
+      '<div class="subject-form-head"><b>' + esc(item.name) + '</b><div class="subject-form-actions">' +
+      '<button class="primary small" type="button" data-subject-publish>发布通知</button>' +
+      '<button class="secondary small" type="button" data-subject-batch>批量发布</button>' +
+      '<button class="secondary small" type="button" data-subject-history>历史记录</button>' +
+      '</div></div>' +
+      '<label>标题</label><input class="sf-title" placeholder="如：第三单元作业提交提醒">' +
+      '<label>内容</label><textarea class="sf-content" placeholder="填写任务要求、提交方式等…"></textarea>' +
+      '<label>截止时间（选填）</label><input class="sf-deadline" type="datetime-local">' +
+      '<label>附件（最多 5 个，单个 ≤20MB）</label><input class="sf-files" type="file" multiple>' +
+      '<div class="msg sf-msg"></div></section>'
     ).join('');
-    const box = $('subject-batch-box');
-    box.innerHTML = '';
-    subjectOptions.forEach((item) => {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.value = item.key;
-      label.appendChild(input);
-      label.appendChild(document.createTextNode(item.name));
-      box.appendChild(label);
-    });
-    $('subject-editor').classList.add('hidden');
-    $('subject-batch-editor').classList.add('hidden');
-    list.classList.remove('hidden');
   }
 
-  function openSubjectEditor(key, keepValues, forHistory) {
-    if (!subjectOptions.some((item) => item.key === key)) {
-      setMsg('sub-msg', '当前身份没有该学科的发布权限', true);
-      return;
+  async function publishSubjectForm(card) {
+    if (!card) return;
+    const subject = card.dataset.subject;
+    const title = card.querySelector('.sf-title').value.trim();
+    if (!title) { setMsg('subject-msg', subjectName(subject) + '：请填写标题', true); return; }
+    const publishButton = card.querySelector('[data-subject-publish]');
+    publishButton.disabled = true;
+    try {
+      const fresh = await uploadFiles(card.querySelector('.sf-files'), 'subject');
+      const old = historyContext && historyContext.kind === 'subject' && historyContext.subject === subject
+        ? (historyContext.attachments || []) : [];
+      const attachments = fresh.concat(old).slice(0, 5);
+      const payload = {
+        subject: subject,
+        title: title,
+        content: card.querySelector('.sf-content').value.trim(),
+        deadline: toMs(card.querySelector('.sf-deadline').value),
+        attachments: attachments
+      };
+      if (historyContext && historyContext.kind === 'subject' && historyContext.subject === subject) {
+        await publishAction('republish', { kind: 'subject', id: historyContext.id, data: payload }, 'subject-msg');
+      } else {
+        await publishAction('publishSubjectTask', payload, 'subject-msg');
+      }
+      resetHistory('subject');
+      card.querySelector('.sf-title').value = '';
+      card.querySelector('.sf-content').value = '';
+      card.querySelector('.sf-deadline').value = '';
+      card.querySelector('.sf-files').value = '';
+      card.querySelector('.sf-msg').textContent = '学科通知已发布';
+    } catch (err) {
+      setMsg('subject-msg', err.message || '发布失败', true);
+    } finally {
+      publishButton.disabled = false;
     }
-    if (!forHistory && historyContext && historyContext.kind === 'subject') historyContext = null;
-    subjectKey = key;
-    $('subject-list').classList.add('hidden');
-    $('subject-batch-editor').classList.add('hidden');
-    $('subject-editor').classList.remove('hidden');
-    $('subject-editor-title').textContent = '发布通知 · ' + subjectName(key);
-    if (!keepValues) {
-      ['sub-title', 'sub-content', 'sub-deadline', 'sub-files'].forEach((id) => { $(id).value = ''; });
-      setMsg('sub-msg', '');
-    }
-    $('sub-submit').textContent = historyContext && historyContext.kind === 'subject' && historyContext.subject === key ? '更新发布时间' : '发布通知';
-    try { history.replaceState(null, '', '#subject-' + key); } catch (err) { /* ignore */ }
-    $('subject-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function openBatchEditor(preselectKey) {
-    const editorVisible = !$('subject-editor').classList.contains('hidden');
-    const content = editorVisible ? $('sub-content').value : '';
-    const deadline = editorVisible ? $('sub-deadline').value : '';
-    if (historyContext && historyContext.kind === 'subject') historyContext = null;
-    $('subject-list').classList.add('hidden');
-    $('subject-editor').classList.add('hidden');
-    $('subject-batch-editor').classList.remove('hidden');
-    document.querySelectorAll('#subject-batch-box input').forEach((input) => {
-      input.checked = !!preselectKey && input.value === preselectKey;
-    });
-    $('batch-title').value = '学科作业';
-    $('batch-content').value = content;
-    $('batch-deadline').value = deadline;
-    $('batch-files').value = '';
-    setMsg('batch-msg', '');
-    try { history.replaceState(null, '', '#subject-batch'); } catch (err) { /* ignore */ }
-    $('subject-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  function backToSubjectList() {
-    if (historyContext && historyContext.kind === 'subject') historyContext = null;
-    $('subject-editor').classList.add('hidden');
-    $('subject-batch-editor').classList.add('hidden');
-    $('subject-list').classList.remove('hidden');
-    try { history.replaceState(null, '', '#subject-card'); } catch (err) { /* ignore */ }
-    $('subject-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  function openSubjectFromHash() {
-    const hash = String(location.hash || '').replace('#', '');
-    if (hash === 'subject-batch') {
-      openBatchEditor('');
-      return;
-    }
-    if (hash.indexOf('subject-') === 0) {
-      const key = hash.slice(8);
-      if (subjectOptions.some((item) => item.key === key)) openSubjectEditor(key, false, false);
+  async function batchPublish() {
+    const forms = Array.from(document.querySelectorAll('.subject-form'));
+    const complete = forms.filter((card) => card.querySelector('.sf-title').value.trim());
+    if (!complete.length) { setMsg('subject-msg', '没有填写标题的学科', true); return; }
+    const button = $('subject-batch-all');
+    button.disabled = true;
+    try {
+      const items = [];
+      for (const card of complete) {
+        const fresh = await uploadFiles(card.querySelector('.sf-files'), 'subject');
+        const hist = historyContext && historyContext.kind === 'subject' && historyContext.subject === card.dataset.subject
+          ? historyContext : null;
+        const attachments = fresh.concat(hist ? (hist.attachments || []) : []).slice(0, 5);
+        items.push({
+          id: hist ? hist.id : '',
+          subject: card.dataset.subject,
+          title: complete.length > 1 ? '学科作业' : card.querySelector('.sf-title').value.trim(),
+          content: card.querySelector('.sf-content').value.trim(),
+          deadline: toMs(card.querySelector('.sf-deadline').value),
+          attachments: attachments
+        });
+      }
+      const result = await publishAction('publishSubjectTask', { items: items }, 'subject-msg');
+      complete.forEach((card) => {
+        card.querySelector('.sf-title').value = '';
+        card.querySelector('.sf-content').value = '';
+        card.querySelector('.sf-deadline').value = '';
+        card.querySelector('.sf-files').value = '';
+      });
+      setMsg('subject-msg', '已批量发布 ' + (result.count || complete.length) + ' 个学科');
+      if (historyContext && historyContext.kind === 'subject') historyContext = null;
+      document.querySelectorAll('.subject-form [data-subject-publish]').forEach((btn) => { btn.textContent = '发布通知'; });
+    } catch (err) {
+      setMsg('subject-msg', err.message || '批量发布失败', true);
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -2122,22 +2113,41 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   function markHistory(kind, record) {
+    const previousSubject = historyContext && historyContext.kind === 'subject' ? historyContext.subject : '';
     historyContext = {
       kind: kind,
       id: record._id,
       subject: record.subject || '',
       attachments: Array.isArray(record.attachments) ? record.attachments.slice(0, 5) : []
     };
-    const buttonIds = { homework: 'hw-submit', activity: 'act-submit', volunteer: 'vol-submit', notice: 'notice-submit', subject: 'sub-submit' };
+    if (kind === 'subject') {
+      if (previousSubject && previousSubject !== record.subject) {
+        const previous = subjectCard(previousSubject);
+        const previousButton = previous && previous.querySelector('[data-subject-publish]');
+        if (previousButton) previousButton.textContent = '发布通知';
+      }
+      const card = subjectCard(record.subject);
+      const button = card && card.querySelector('[data-subject-publish]');
+      if (button) button.textContent = '更新发布时间';
+      return;
+    }
+    const buttonIds = { homework: 'hw-submit', activity: 'act-submit', volunteer: 'vol-submit', notice: 'notice-submit' };
     const button = $(buttonIds[kind]);
     if (button) button.textContent = '更新发布时间';
   }
 
   function resetHistory(kind) {
     if (!historyContext || historyContext.kind !== kind) return;
+    const subject = historyContext.subject;
     historyContext = null;
-    const labels = { homework: '发布作业', activity: '发布活动', volunteer: '发布志愿活动', notice: '发布通知', subject: '发布通知' };
-    const buttonIds = { homework: 'hw-submit', activity: 'act-submit', volunteer: 'vol-submit', notice: 'notice-submit', subject: 'sub-submit' };
+    if (kind === 'subject') {
+      const card = subjectCard(subject);
+      const button = card && card.querySelector('[data-subject-publish]');
+      if (button) button.textContent = '发布通知';
+      return;
+    }
+    const labels = { homework: '发布作业', activity: '发布活动', volunteer: '发布志愿活动', notice: '发布通知' };
+    const buttonIds = { homework: 'hw-submit', activity: 'act-submit', volunteer: 'vol-submit', notice: 'notice-submit' };
     const button = $(buttonIds[kind]);
     if (button) button.textContent = labels[kind];
   }
@@ -2183,13 +2193,18 @@ UPLOAD_HTML = """<!doctype html>
         setMsg('sub-msg', '该历史记录属于你没有权限的科目', true);
         return;
       }
-      openSubjectEditor(record.subject, true, true);
-      $('sub-files').value = '';
-      $('sub-title').value = record.title || '';
-      $('sub-content').value = record.content || '';
-      $('sub-deadline').value = toLocalInput(record.deadline);
+      const card = subjectCard(record.subject);
+      if (!card) {
+        setMsg('subject-msg', '该历史记录属于你没有权限的科目', true);
+        return;
+      }
+      card.querySelector('.sf-files').value = '';
+      card.querySelector('.sf-title').value = record.title || '';
+      card.querySelector('.sf-content').value = record.content || '';
+      card.querySelector('.sf-deadline').value = toLocalInput(record.deadline);
       markHistory('subject', record);
-      setMsg('sub-msg', '已载入历史记录：发布将更新原记录，时间改为现在', false);
+      card.querySelector('.sf-msg').textContent = '已载入历史记录：发布将更新原记录，时间改为现在';
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
@@ -2321,86 +2336,18 @@ UPLOAD_HTML = """<!doctype html>
     }
   }
 
-  async function submitSubject() {
-    const subject = subjectKey;
-    const title = $('sub-title').value.trim();
-    if (!subject || !title) { setMsg('sub-msg', '请填写标题', true); return; }
-    const button = $('sub-submit');
-    button.disabled = true;
-    try {
-      setMsg('sub-msg', '正在上传附件…');
-      const attachments = await collectAttachments($('sub-files'), 'subject', 'subject');
-      setMsg('sub-msg', '正在发布…');
-      const payload = {
-        subject: subject,
-        title: title,
-        content: $('sub-content').value.trim(),
-        deadline: toMs($('sub-deadline').value),
-        attachments: attachments
-      };
-      if (historyContext && historyContext.kind === 'subject') {
-        await publishAction('republish', { kind: 'subject', id: historyContext.id, data: payload }, 'sub-msg');
-      } else {
-        await publishAction('publishSubjectTask', payload, 'sub-msg');
-      }
-      resetHistory('subject');
-      $('sub-title').value = '';
-      $('sub-content').value = '';
-      $('sub-deadline').value = '';
-      $('sub-files').value = '';
-      setMsg('sub-msg', '学科通知已发布');
-    } catch (err) {
-      setMsg('sub-msg', err.message || '发布失败', true);
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  async function submitBatch() {
-    const keys = Array.from(document.querySelectorAll('#subject-batch-box input:checked')).map((input) => input.value);
-    if (!keys.length) { setMsg('batch-msg', '请至少选择一个学科', true); return; }
-    const button = $('batch-submit');
-    button.disabled = true;
-    try {
-      setMsg('batch-msg', '正在上传附件…');
-      const attachments = await uploadFiles($('batch-files'), 'subject');
-      setMsg('batch-msg', '正在批量发布…');
-      const result = await publishAction('publishSubjectTask', {
-        subjects: keys,
-        title: '学科作业',
-        content: $('batch-content').value.trim(),
-        deadline: toMs($('batch-deadline').value),
-        attachments: attachments
-      }, 'batch-msg');
-      setMsg('batch-msg', '已发布到 ' + (result.count || keys.length) + ' 个学科');
-      $('batch-content').value = '';
-      $('batch-deadline').value = '';
-      $('batch-files').value = '';
-      document.querySelectorAll('#subject-batch-box input').forEach((input) => { input.checked = false; });
-    } catch (err) {
-      setMsg('batch-msg', err.message || '批量发布失败', true);
-    } finally {
-      button.disabled = false;
-    }
-  }
-
   $('login-btn').addEventListener('click', login);
   $('studentId').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('studentId').focus(); });
   $('logout').addEventListener('click', logout);
-  $('subject-list').addEventListener('click', (event) => {
-    const open = event.target.closest('[data-subject-open]');
-    if (open) { openSubjectEditor(open.dataset.subjectOpen, false, false); return; }
-    const batch = event.target.closest('[data-subject-batch]');
-    if (batch) { openBatchEditor(batch.dataset.subjectBatch); return; }
-    const history = event.target.closest('[data-subject-history]');
-    if (history) openHistory('subject', history.dataset.subjectHistory);
+  $('subject-forms').addEventListener('click', (event) => {
+    const card = event.target.closest('.subject-form');
+    if (!card) return;
+    if (event.target.closest('[data-subject-publish]')) { publishSubjectForm(card); return; }
+    if (event.target.closest('[data-subject-batch]')) { batchPublish(); return; }
+    if (event.target.closest('[data-subject-history]')) openHistory('subject', card.dataset.subject);
   });
-  $('sub-back').addEventListener('click', backToSubjectList);
-  $('batch-back').addEventListener('click', backToSubjectList);
-  $('sub-batch-open').addEventListener('click', () => openBatchEditor(subjectKey));
-  $('sub-history').addEventListener('click', () => openHistory('subject', subjectKey));
-  $('batch-submit').addEventListener('click', submitBatch);
+  $('subject-batch-all').addEventListener('click', batchPublish);
   $('hw-history').addEventListener('click', () => openHistory('homework'));
   $('act-history').addEventListener('click', () => openHistory('activity'));
   $('vol-history').addEventListener('click', () => openHistory('volunteer'));
@@ -2420,7 +2367,6 @@ UPLOAD_HTML = """<!doctype html>
   $('act-submit').addEventListener('click', submitActivity);
   $('vol-submit').addEventListener('click', submitVolunteer);
   $('notice-submit').addEventListener('click', submitNotice);
-  $('sub-submit').addEventListener('click', submitSubject);
 
   $('paste-fab').addEventListener('click', () => setPastePanel($('paste-panel').classList.contains('hidden')));
   $('paste-close').addEventListener('click', () => setPastePanel(false));
@@ -3002,7 +2948,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if action == "publishSubjectTask":
             batch = payload["data"].get("subjects")
-            if isinstance(batch, list) and batch:
+            items = payload["data"].get("items")
+            if isinstance(items, list) and items:
+                keys = [str(item.get("subject") or "") for item in items if isinstance(item, dict)]
+                if role != "admin" and any(k not in reps for k in keys):
+                    self._send(403, json.dumps({"ok": False, "message": "只能发布你负责的科目"}, ensure_ascii=False))
+                    return
+            elif isinstance(batch, list) and batch:
                 if role != "admin" and any(str(k) not in reps for k in batch):
                     self._send(403, json.dumps({"ok": False, "message": "只能发布你负责的科目"}, ensure_ascii=False))
                     return

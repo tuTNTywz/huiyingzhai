@@ -207,6 +207,49 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
 
     # ===== 学科板块：名单指定的课代表（或班委/管理员）发布任务通知 =====
     if action == "publishSubjectTask":
+        items = data.get("items")
+        if isinstance(items, list) and items:
+            cleaned = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                key = str(item.get("subject") or "")
+                title = _trim(item.get("title"))
+                if key not in SUBJECT_KEYS or not title:
+                    continue
+                if not is_rep_of(user.get("studentId"), key) and not is_manager(user):
+                    return {"ok": False, "msg": "只能发布你负责的科目"}
+                cleaned.append(item)
+            if not cleaned:
+                return {"ok": False, "msg": "没有可发布的有效学科"}
+            batch_title = "学科作业" if len(cleaned) > 1 else (_trim(cleaned[0].get("title")) or "学科作业")
+            ids = []
+            for item in cleaned:
+                fields = {
+                    "title": batch_title,
+                    "content": _trim(item.get("content")),
+                    "deadline": _int(item.get("deadline")),
+                    "attachments": normalize_attachments(item.get("attachments")),
+                    "createTime": _now_ms(),
+                    "updateTime": _now_ms(),
+                }
+                item_id = str(item.get("id") or "")
+                existing = get_doc_or_none("subject_tasks", item_id) if item_id else None
+                if existing and existing.get("subject") == str(item.get("subject")):
+                    updated = store.update("subject_tasks", existing.get("_id"), fields)
+                    ids.append(updated.get("_id"))
+                else:
+                    fields.update(
+                        {
+                            "subject": str(item.get("subject")),
+                            "creatorOpenid": openid,
+                            "creatorName": user.get("nickname"),
+                        }
+                    )
+                    task = store.insert("subject_tasks", fields)
+                    ids.append(task["_id"])
+            return {"ok": True, "ids": ids, "count": len(ids)}
+
         batch = data.get("subjects")
         if isinstance(batch, list) and batch:
             subjects = []
