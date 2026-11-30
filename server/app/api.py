@@ -248,6 +248,20 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                     )
                     task = store.insert("subject_tasks", fields)
                     ids.append(task["_id"])
+            robot.notify_subject_batch(
+                subjects=[
+                    {
+                        "subject": str(item.get("subject")),
+                        "name": SUBJECT_NAMES.get(str(item.get("subject")), str(item.get("subject"))),
+                        "title": batch_title,
+                        "content": _trim(item.get("content")),
+                        "deadline": _int(item.get("deadline")),
+                        "attachments": normalize_attachments(item.get("attachments")),
+                    }
+                    for item in cleaned
+                ],
+                creator_name=user.get("nickname"),
+            )
             return {"ok": True, "ids": ids, "count": len(ids)}
 
         batch = data.get("subjects")
@@ -282,6 +296,20 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                     },
                 )
                 ids.append(task["_id"])
+            robot.notify_subject_batch(
+                subjects=[
+                    {
+                        "subject": key,
+                        "name": SUBJECT_NAMES.get(key, key),
+                        "title": title,
+                        "content": content,
+                        "deadline": deadline,
+                        "attachments": attachments,
+                    }
+                    for key in subjects
+                ],
+                creator_name=user.get("nickname"),
+            )
             return {"ok": True, "ids": ids, "count": len(ids)}
 
         subject = data.get("subject")
@@ -548,6 +576,13 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             if "attachments" in payload:
                 fields["attachments"] = normalize_attachments(payload.get("attachments"))
             updated = store.update("homeworks", record.get("_id"), fields)
+            robot.notify_homework(
+                title=updated.get("title"),
+                desc=updated.get("desc"),
+                deadline=updated.get("deadline"),
+                creator_name=user.get("nickname"),
+                attachments=updated.get("attachments"),
+            )
             return {"ok": True, "id": updated.get("_id")}
         if kind == "activity":
             if not is_manager(user):
@@ -566,6 +601,13 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                     "createTime": now,
                     "updateTime": now,
                 },
+            )
+            robot.notify_activity(
+                title=updated.get("title"),
+                place=updated.get("place"),
+                activity_time=updated.get("activityTime"),
+                content=updated.get("content"),
+                creator_name=user.get("nickname"),
             )
             return {"ok": True, "id": updated.get("_id")}
         if kind == "volunteer":
@@ -591,6 +633,18 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                     "updateTime": now,
                 },
             )
+            robot.notify_volunteer(
+                title=updated.get("title"),
+                place=updated.get("place"),
+                activity_time=updated.get("activityTime"),
+                end_time=updated.get("endTime"),
+                content=updated.get("content"),
+                creator_name=user.get("nickname"),
+                quota=updated.get("quota"),
+                organizer=updated.get("organizer"),
+                contact=updated.get("contact"),
+                signup_url=updated.get("signupUrl"),
+            )
             return {"ok": True, "id": updated.get("_id")}
         if kind == "notice":
             if not is_manager(user):
@@ -607,6 +661,12 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             if "attachments" in payload:
                 fields["attachments"] = normalize_attachments(payload.get("attachments"))
             updated = store.update("notifications", record.get("_id"), fields)
+            robot.notify_notice(
+                title=updated.get("title"),
+                content=updated.get("content"),
+                creator_name=user.get("nickname"),
+                attachments=updated.get("attachments"),
+            )
             return {"ok": True, "id": updated.get("_id")}
         if kind == "subject":
             record = get_doc_or_none("subject_tasks", record_id)
@@ -625,6 +685,14 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             if "attachments" in payload:
                 fields["attachments"] = normalize_attachments(payload.get("attachments"))
             updated = store.update("subject_tasks", record.get("_id"), fields)
+            robot.notify_subject_task(
+                subject_name=SUBJECT_NAMES.get(subject, subject),
+                title=updated.get("title"),
+                content=updated.get("content"),
+                deadline=updated.get("deadline"),
+                creator_name=user.get("nickname"),
+                attachments=updated.get("attachments"),
+            )
             return {"ok": True, "id": updated.get("_id")}
         return {"ok": False, "msg": "不支持的更新类型"}
 

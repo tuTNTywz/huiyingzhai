@@ -315,6 +315,76 @@ def notify_volunteer(
     _send_later(_headline("志愿活动", title), lines)
 
 
+def notify_subject_batch(*, subjects: Any, creator_name: Any) -> None:
+    rows = []
+    for item in subjects if isinstance(subjects, list) else []:
+        if not isinstance(item, dict) or not item.get("subject"):
+            continue
+        rows.append(
+            {
+                "subject": str(item.get("subject")),
+                "name": _clip(item.get("name") or item.get("subject"), 30),
+                "title": str(item.get("title") or ""),
+                "content": str(item.get("content") or ""),
+                "deadline": item.get("deadline"),
+                "attachments": item.get("attachments") or [],
+            }
+        )
+    if not rows:
+        return
+    if len(rows) == 1:
+        notify_subject_task(
+            subject_name=rows[0]["name"],
+            title=rows[0]["title"] or "学科作业",
+            content=rows[0]["content"],
+            deadline=rows[0]["deadline"],
+            creator_name=creator_name,
+            attachments=rows[0]["attachments"],
+        )
+        return
+
+    names = "、".join(row["name"] for row in rows)
+    lines = [
+        "> 学科：%s" % _clip(names, 200),
+        "> 发布：%s" % _clip(creator_name, 40),
+    ]
+    deadlines = {_fmt_time(row["deadline"]) for row in rows if _fmt_time(row["deadline"])}
+    contents = {row["content"] for row in rows if row["content"]}
+    if len(deadlines) == 1:
+        lines.append("> 截止：%s" % next(iter(deadlines)))
+    if len(contents) == 1:
+        lines.append("> 说明：%s" % _clip_block(next(iter(contents)), 1000))
+    elif contents:
+        for row in rows:
+            text = _clip_block(row["content"], 260)
+            deadline = _fmt_time(row["deadline"])
+            line = "> %s：%s" % (row["name"], text or "（无详细内容）")
+            if deadline:
+                line += "（截止 %s）" % deadline
+            lines.append(line)
+    elif len(deadlines) > 1:
+        for row in rows:
+            deadline = _fmt_time(row["deadline"])
+            if deadline:
+                lines.append("> %s：截止 %s" % (row["name"], deadline))
+
+    seen = set()
+    attachments = []
+    for row in rows:
+        for item in row["attachments"]:
+            if not isinstance(item, dict):
+                continue
+            fid = str(item.get("fileID") or "")
+            if fid and fid not in seen:
+                seen.add(fid)
+                attachments.append(item)
+    lines.extend(_attachment_lines(attachments))
+    link = _web_link()
+    if link:
+        lines.append(link)
+    _send_later(_headline("学科作业", "%d 个学科" % len(rows)), lines)
+
+
 def notify_subject_task(
     *,
     subject_name: Any,
