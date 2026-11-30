@@ -14,3 +14,6 @@ db-terminal/remote.env
 .venv/
 __pycache__/
 *.py[cod]
+
+# 班级真实名单，仅本地保留，不提交
+roster_import.json
