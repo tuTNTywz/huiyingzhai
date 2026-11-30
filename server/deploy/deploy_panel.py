@@ -932,6 +932,18 @@ MANUAL_HTML = """<!doctype html>
       <div class="faq-a"><p>到「我的」点「退出」，再用另一个姓名 + 学号登录。</p></div>
     </div>
     <div class="faq-item">
+      <button class="faq-q">多学科作业怎么一次发？<span>＋</span></button>
+      <div class="faq-a"><p>学科发布页会把每个科目完整摊开。把需要发布的科目填上标题（和内容），点任意「批量发布」或顶部「批量发布已填学科」，系统只会发送已填标题的学科；多个学科时标题统一为「学科作业」。</p></div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q">普通填充 / AI 填充能识别多个科目吗？<span>＋</span></button>
+      <div class="faq-a"><p>可以。粘贴内容里同时出现多个科目（如「高数：… 英语：…」）时，会分别填到对应科目表单；之后点批量发布即可。AI 填充会按科目拆分并保留原文表情和分段。</p></div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q">用历史记录再次发布会不会重复？<span>＋</span></button>
+      <div class="faq-a"><p>不会。选择历史记录填充后发布，会更新原记录并把发布时间改为现在，不新建记录；同时会重新发送微信/QQ 通知。批量更新多个学科时只发一条汇总通知。</p></div>
+    </div>
+    <div class="faq-item">
       <button class="faq-q">搜索不到内容？<span>＋</span></button>
       <div class="faq-a"><p>搜索只过滤当前页面的列表；换到其他栏目请使用该栏目自己的搜索框。关键词会同时匹配标题、正文、地点或发布人。</p></div>
     </div>
