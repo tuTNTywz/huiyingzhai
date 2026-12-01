@@ -893,7 +893,7 @@ MANUAL_HTML = """<!doctype html>
     <div class="tip">学科发布按科目完全摊开：每个学科都有自己的标题、内容、截止时间、附件和「发布作业 / 批量发布 / 历史记录」按钮，网页学科板块的发布入口会直接跳到对应科目表单。</div>
     <div class="tip">「批量发布」仅用于学科作业：直接扫描所有学科表单，把已经填写标题的学科一起发送；多个学科同时发布时标题统一为「学科作业」，在网页各学科板块分别显示。</div>
     <div class="tip">批量发布会同时发送一条汇总的微信/QQ 机器人通知（列出本次涉及的学科），避免每科各发一条造成刷屏。</div>
-    <div class="tip">每个发布表单都有「历史记录」：选择一条旧记录填充后发布，会更新原记录并把时间改为现在，不会新建重复记录；更新发布同样会发送微信/QQ 机器人通知。</div>
+    <div class="tip">每个发布表单都有「历史记录」：选择一条旧记录填充后发布，会更新原记录并把时间改为现在，不会新建重复记录；更新发布同样会发送微信/QQ 机器人通知。每个表单也有「清空」按钮，只会清除本表单已填写的内容和历史绑定，不会影响已发布的数据。</div>
     <div class="tip">发布页右上角有「📋 智能填充」悬浮球：默认使用 AI 识别；没有配置 API Key 时可点「切换到普通填充」，普通识别在本机完成、不上传文字。</div>
     <div class="tip">AI 填充可选 DeepSeek、通义千问、Kimi、GLM、GPT、SiliconFlow 等常用模型。Key 加密保存在服务器，只显示尾号；可随时更换模型、更新或清除 Key，费用由自己的 API 账号承担。</div>
     <div class="tip">AI 填充会尽量保留原文的 emoji、表情、换行和分段；输出前会整理多余空行，方便直接阅读和发布。</div>
@@ -1218,7 +1218,7 @@ UPLOAD_HTML = """<!doctype html>
         <input id="hw-deadline" type="datetime-local">
         <label for="hw-files">附件（最多 5 个，单个 ≤20MB）</label>
         <input id="hw-files" type="file" multiple>
-        <div class="form-actions"><button id="hw-submit" class="primary">发布作业</button><button id="hw-history" class="secondary" type="button">历史记录</button></div>
+        <div class="form-actions"><button id="hw-submit" class="primary">发布作业</button><button id="hw-history" class="secondary" type="button">历史记录</button><button id="hw-clear" class="secondary" type="button">清空</button></div>
         <div id="hw-msg" class="msg"></div>
       </div>
 
@@ -1232,7 +1232,7 @@ UPLOAD_HTML = """<!doctype html>
         <input id="act-place" placeholder="如：教学楼 305">
         <label for="act-content">活动说明（选填）</label>
         <textarea id="act-content" placeholder="简述活动安排与注意事项…"></textarea>
-        <div class="form-actions"><button id="act-submit" class="primary">发布活动</button><button id="act-history" class="secondary" type="button">历史记录</button></div>
+        <div class="form-actions"><button id="act-submit" class="primary">发布活动</button><button id="act-history" class="secondary" type="button">历史记录</button><button id="act-clear" class="secondary" type="button">清空</button></div>
         <div id="act-msg" class="msg"></div>
       </div>
 
@@ -1252,7 +1252,7 @@ UPLOAD_HTML = """<!doctype html>
         </div>
         <label for="vol-content">详细内容</label>
         <textarea id="vol-content" placeholder="填写服务内容、集合地点、组织单位、招募人数、联系方式、报名链接等…"></textarea>
-        <div class="form-actions"><button id="vol-submit" class="primary">发布志愿活动</button><button id="vol-history" class="secondary" type="button">历史记录</button></div>
+        <div class="form-actions"><button id="vol-submit" class="primary">发布志愿活动</button><button id="vol-history" class="secondary" type="button">历史记录</button><button id="vol-clear" class="secondary" type="button">清空</button></div>
         <div id="vol-msg" class="msg"></div>
       </div>
 
@@ -1264,7 +1264,7 @@ UPLOAD_HTML = """<!doctype html>
         <textarea id="notice-content" placeholder="填写通知正文…"></textarea>
         <label for="notice-files">附件（最多 5 个，单个 ≤20MB）</label>
         <input id="notice-files" type="file" multiple>
-        <div class="form-actions"><button id="notice-submit" class="primary">发布通知</button><button id="notice-history" class="secondary" type="button">历史记录</button></div>
+        <div class="form-actions"><button id="notice-submit" class="primary">发布通知</button><button id="notice-history" class="secondary" type="button">历史记录</button><button id="notice-clear" class="secondary" type="button">清空</button></div>
         <div id="notice-msg" class="msg"></div>
       </div>
 
@@ -2185,6 +2185,7 @@ UPLOAD_HTML = """<!doctype html>
       '<button class="primary small" type="button" data-subject-publish>发布作业</button>' +
       '<button class="secondary small" type="button" data-subject-batch>批量发布</button>' +
       '<button class="secondary small" type="button" data-subject-history>历史记录</button>' +
+      '<button class="secondary small" type="button" data-subject-clear>清空</button>' +
       '</div></div>' +
       '<label>标题</label><input class="sf-title" placeholder="如：第三单元作业提交提醒">' +
       '<label>内容</label><textarea class="sf-content" placeholder="填写任务要求、提交方式等…"></textarea>' +
@@ -2419,6 +2420,49 @@ UPLOAD_HTML = """<!doctype html>
     }
   }
 
+  function clearFields(ids) {
+    ids.forEach((id) => { const el = $(id); if (el) el.value = ''; });
+  }
+
+  function clearHistoryFor(kind, subject) {
+    if (!historyContext || historyContext.kind !== kind) return;
+    if (kind === 'subject' && subject && historyContext.subject !== subject) return;
+    resetHistory(kind);
+  }
+
+  function clearHomework() {
+    clearHistoryFor('homework');
+    clearFields(['hw-title', 'hw-desc', 'hw-deadline', 'hw-files']);
+    setMsg('hw-msg', '已清空');
+  }
+
+  function clearActivity() {
+    clearHistoryFor('activity');
+    clearFields(['act-title', 'act-time', 'act-place', 'act-content']);
+    setMsg('act-msg', '已清空');
+  }
+
+  function clearVolunteer() {
+    clearHistoryFor('volunteer');
+    clearFields(['vol-title', 'vol-start', 'vol-end', 'vol-content']);
+    setMsg('vol-msg', '已清空');
+  }
+
+  function clearNotice() {
+    clearHistoryFor('notice');
+    clearFields(['notice-title', 'notice-content', 'notice-files']);
+    setMsg('notice-msg', '已清空');
+  }
+
+  function clearSubjectForm(card) {
+    if (!card || batchBusy || subjectBusy) return;
+    const subject = card.dataset.subject;
+    clearHistoryFor('subject', subject);
+    card.querySelectorAll('.sf-title, .sf-content, .sf-deadline, .sf-files').forEach((el) => { el.value = ''; });
+    card.querySelector('.sf-msg').textContent = '已清空';
+    setMsg('subject-msg', '');
+  }
+
   async function submitHomework() {
     const title = $('hw-title').value.trim();
     const deadline = toMs($('hw-deadline').value);
@@ -2558,6 +2602,7 @@ UPLOAD_HTML = """<!doctype html>
     if (event.target.closest('[data-subject-publish]')) { publishSubjectForm(card); return; }
     if (event.target.closest('[data-subject-batch]')) { batchPublish(); return; }
     if (event.target.closest('[data-subject-history]')) openHistory('subject', card.dataset.subject);
+    if (event.target.closest('[data-subject-clear]')) clearSubjectForm(card);
   });
   $('subject-batch-all').addEventListener('click', batchPublish);
   $('hw-history').addEventListener('click', () => openHistory('homework'));
@@ -2579,6 +2624,10 @@ UPLOAD_HTML = """<!doctype html>
   $('act-submit').addEventListener('click', submitActivity);
   $('vol-submit').addEventListener('click', submitVolunteer);
   $('notice-submit').addEventListener('click', submitNotice);
+  $('hw-clear').addEventListener('click', clearHomework);
+  $('act-clear').addEventListener('click', clearActivity);
+  $('vol-clear').addEventListener('click', clearVolunteer);
+  $('notice-clear').addEventListener('click', clearNotice);
 
   $('paste-fab').addEventListener('click', () => setPastePanel($('paste-panel').classList.contains('hidden')));
   $('paste-close').addEventListener('click', () => setPastePanel(false));
