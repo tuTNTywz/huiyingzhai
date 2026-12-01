@@ -55,7 +55,10 @@
   .hidden { display:none !important; }
   .back { background:none; border:0; color:var(--brown); font:inherit; cursor:pointer; padding:0; margin-bottom:10px; }
   .detail-title { font-family:"Songti SC","Noto Serif CJK SC",serif; font-size:21px; font-weight:700; }
-  .desc { white-space:pre-wrap; margin-top:12px; }
+  .desc { white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; margin-top:12px; }
+  .list-scroll { margin-top:10px; max-height:10.5em; overflow-y:auto; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:rgba(120,95,65,.045); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; line-height:1.65; font-size:14px; scrollbar-width:thin; }
+  .list-scroll::-webkit-scrollbar { width:6px; }
+  .list-scroll::-webkit-scrollbar-thumb { background:#c9b59a; border-radius:999px; }
   .attach { display:block; padding:8px 10px; border:1px solid var(--line); border-radius:9px; margin-top:6px; color:var(--brown); text-decoration:none; font-size:13px; }
   .attach small { color:var(--muted); margin-left:6px; }
   .shots { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
@@ -65,7 +68,7 @@
   .post { cursor:pointer; }
   .post-head { display:flex; justify-content:space-between; gap:10px; align-items:center; font-size:13px; }
   .post-author { font-weight:700; }
-  .post-content { margin-top:8px; white-space:pre-wrap; }
+  .post-content { margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; }
   .replies { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); }
   .reply { margin-top:8px; }
   .reply-author { font-size:12px; color:var(--muted); }
@@ -669,6 +672,7 @@
         '<div class="row" style="justify-content:space-between"><b>' + esc(item.title) + "</b>" + status + "</div>" +
         '<div class="meta"><span>🕒 ' + esc(fmt(time) || "待定") + "</span><span>📍 " + esc(item.place || "待定") + "</span></div>" +
         '<div class="meta"><span>发布人：' + esc(item.creatorName || "") + "</span></div>" +
+        (item.content ? '<div class="list-scroll">' + linkify(item.content) + "</div>" : "") +
         attachmentsHtml(item.attachments) +
         (isCommittee() ? '<div class="row" style="margin-top:8px"><button class="btn danger small" data-act="delete-activity" data-id="' + esc(item._id) + '">删除活动</button></div>' : "") +
         "</article>";
@@ -713,6 +717,7 @@
         (place && place !== "待定" ? "<span>📍 " + esc(place) + "</span>" : "") +
         (item.quota ? "<span>👥 名额：" + esc(item.quota) + "</span>" : "") + "</div>" +
         (item.organizer ? '<div class="meta"><span>组织：' + esc(item.organizer) + "</span></div>" : "") +
+        (item.content ? '<div class="list-scroll">' + linkify(item.content) + "</div>" : "") +
         attachmentsHtml(item.attachments) +
         (isCommittee() ? '<div class="row" style="margin-top:8px"><button class="btn danger small" data-act="delete-volunteer" data-id="' + esc(item._id) + '">删除志愿活动</button></div>' : "") +
         "</article>";
