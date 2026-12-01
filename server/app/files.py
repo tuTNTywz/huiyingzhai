@@ -18,6 +18,14 @@ class UploadTooLarge(Exception):
     pass
 
 
+# 禁止可直接在浏览器执行的网页/脚本类型，避免上传后被同源打开造成 XSS
+BLOCKED_EXTS = {
+    ".html", ".htm", ".xhtml", ".shtml", ".svg", ".svgz", ".xml",
+    ".js", ".mjs", ".cjs", ".css", ".php", ".php5", ".phtml",
+}
+BLOCKED_NAMES = {".htaccess", ".htpasswd"}
+
+
 # 目录只允许字母数字、下划线、中划线与斜杠，杜绝路径穿越
 def safe_dir(raw: Any) -> str:
     cleaned = re.sub(
@@ -57,6 +65,9 @@ async def save_upload(upload: Optional[UploadFile], raw_dir: Any) -> dict:
 
     original_name = fix_original_name(upload.filename)
     name = safe_name(original_name)
+    lowered = name.lower()
+    if lowered in BLOCKED_NAMES or Path(lowered).suffix in BLOCKED_EXTS:
+        raise ValueError("不允许上传网页或脚本类文件")
     filename = f"{int(time.time() * 1000)}_{secrets.token_hex(6)}_{name}"
     dest = target_dir / filename
     max_bytes = config.max_upload_mb * 1024 * 1024

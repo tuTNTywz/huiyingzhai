@@ -12,8 +12,15 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import ai, auth, db as store, files, qqbot
-from .api import SUBJECT_KEYS, SUBJECT_NAMES, cleanup_expired_notices, handle_action, homework_done
+from . import ai, auth, db as store, files, passwords, qqbot
+from .api import (
+    SUBJECT_KEYS,
+    SUBJECT_NAMES,
+    cleanup_expired_notices,
+    handle_action,
+    homework_done,
+    seed_initial_passwords,
+)
 from .config import config
 
 INLINE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
@@ -28,6 +35,12 @@ NL = chr(10)
 async def lifespan(_app: FastAPI):
     config.upload_dir.mkdir(parents=True, exist_ok=True)
     store.cleanup_sessions()
+    try:
+        seeded = seed_initial_passwords()
+        if seeded:
+            print(f"已为 {seeded} 个账号设置初始密码")
+    except Exception as exc:
+        print("初始化账号密码失败", exc)
     try:
         await cleanup_expired_notices()
     except Exception as exc:
@@ -414,14 +427,51 @@ async def web_token(request: Request):
         return JSONResponse({"ok": False, "msg": "网页上传未启用"}, status_code=403)
     body = await _json_body(request)
     student_id = str(body.get("studentId") or "").strip()
+    password = str(body.get("password") or "")
     if not student_id:
         return {"ok": False, "msg": "缺少学号"}
+    if not password or len(password) > 128:
+        return {"ok": False, "msg": "请输入密码"}
     roster = store.find_one("roster", lambda r: r.get("studentId") == student_id)
     user = store.find_one("users", lambda u: u.get("studentId") == student_id)
+    if not roster:
+        return {"ok": False, "msg": "该学号已不在班级名单"}
+    stored_hash = str(user.get("passwordHash") or "") if user else ""
+    if stored_hash:
+        if not passwords.verify_password(password, stored_hash):
+            return {"ok": False, "msg": "密码错误"}
+        new_hash = ""
+    else:
+        if not passwords.is_initial_password(password):
+            return {"ok": False, "msg": "密码错误"}
+        new_hash = passwords.hash_password(password)
 
-    if not user or not user.get("registered") or not user.get("_openid"):
-        if not roster:
-            return {"ok": False, "msg": "该学号不在班级名单"}
+    if user and user.get("registered") and user.get("_openid"):
+        # 每次登录都以名单为准，处理职务升降/姓名变更/移出名单
+        position = (roster or {}).get("position") or "普通同学"
+        if position in ("管理员", "班长"):
+            role = "admin"
+        elif position == "普通同学":
+            role = "student"
+        else:
+            role = "committee"
+        updates = {}
+        for key, value in (
+            ("name", roster.get("name") or ""),
+            ("className", roster.get("className") or ""),
+            ("position", position),
+            ("role", role),
+            ("nickname", roster.get("name") or ""),
+        ):
+            if user.get(key) != value:
+                updates[key] = value
+        if new_hash:
+            updates["passwordHash"] = new_hash
+            updates["passwordUpdatedAt"] = store.now_ms()
+        if updates:
+            updates["updateTime"] = store.now_ms()
+            user = store.update("users", user.get("_id"), updates)
+    else:
         position = (roster or {}).get("position") or "普通同学"
         if position in ("管理员", "班长"):
             role = "admin"
@@ -438,6 +488,8 @@ async def web_token(request: Request):
             "nickname": roster.get("name") or "",
             "registered": True,
             "webOnly": True,
+            "passwordHash": stored_hash or new_hash,
+            "passwordUpdatedAt": store.now_ms() if new_hash else user.get("passwordUpdatedAt") if user else store.now_ms(),
             "updateTime": store.now_ms(),
         }
         if user:
@@ -452,10 +504,11 @@ async def web_token(request: Request):
     if not openid:
         return {"ok": False, "msg": "该账号缺少网页身份"}
     token = store.create_session(openid)
+    public_user = {key: value for key, value in user.items() if key != "passwordHash"}
     return {
         "ok": True,
         "token": token,
-        "user": user,
+        "user": public_user,
         "roster": roster,
         "repSubjects": (roster or {}).get("repSubjects") or [],
         "subjects": _subject_list(),

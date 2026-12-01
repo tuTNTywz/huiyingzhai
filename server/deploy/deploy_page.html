@@ -54,11 +54,13 @@
 
   <section id="login" class="card">
     <h2>管理员登录</h2>
-    <p class="sub" style="margin-bottom:0">使用班级名单中的姓名和学号。</p>
+    <p class="sub" style="margin-bottom:0">使用班级名单中的姓名、学号和密码；初始密码为 263。</p>
     <label for="name">姓名</label>
     <input id="name" autocomplete="name">
     <label for="studentId">学号</label>
     <input id="studentId" inputmode="numeric">
+    <label for="password">密码</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="初始密码 263">
     <div class="row" style="margin-top:14px">
       <button id="login-btn" class="primary">登录</button>
     </div>
@@ -96,7 +98,7 @@
     <div class="card">
       <div class="row" style="justify-content:space-between; margin-bottom:10px">
         <strong style="font-size:14px">部署日志</strong>
-        <button id="toggle-log" class="secondary">隐藏</button>
+        <button id="toggle-log" class="secondary">显示</button>
       </div>
       <pre id="log" class="hidden">—</pre>
     </div>
@@ -132,10 +134,11 @@
   }
   function showLogin(message) {
     csrf = ''; currentUser = ''; stopPolling(); showOnly('login');
+    $('name').value = ''; $('studentId').value = ''; $('password').value = '';
     setMsg('login-msg', message || '');
   }
   function showDenied(identity) {
-    csrf = ''; currentUser = ''; stopPolling();
+    stopPolling();
     $('denied-text').textContent = (identity && identity.name ? identity.name + '（' + (identity.position || '非管理员') + '）' : '当前账号') + '不是管理员，不能使用部署控制台。';
     showOnly('denied');
   }
@@ -159,7 +162,8 @@
   async function login() {
     const name = $('name').value.trim();
     const studentId = $('studentId').value.trim();
-    if (!name || !studentId) { setMsg('login-msg', '请输入姓名和学号', true); return; }
+    const password = $('password').value;
+    if (!name || !studentId || !password) { setMsg('login-msg', '请输入姓名、学号和密码', true); return; }
     $('login-btn').disabled = true;
     setMsg('login-msg', '登录中…');
     try {
@@ -167,7 +171,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, studentId }),
+        body: JSON.stringify({ name, studentId, password }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) { setMsg('login-msg', data.message || '登录失败', true); return; }
@@ -269,7 +273,8 @@
   }
 
   $('login-btn').addEventListener('click', login);
-  $('studentId').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  $('studentId').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('password').focus(); });
+  $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('studentId').focus(); });
   $('refresh').addEventListener('click', loadStatus);
   $('deploy').addEventListener('click', deploy);

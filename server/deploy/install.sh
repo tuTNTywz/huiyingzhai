@@ -193,14 +193,14 @@ cat <<EOF
 
 ==> 个人主页与部署面板已安装
   个人主页：https://<你的域名>/（Nginx 需包含 location = / 反代）
-  网页版：  https://<你的域名>/huiyingzhai/（姓名 + 学号登录）
+  网页版：  https://<你的域名>/huiyingzhai/（姓名 + 学号 + 密码登录）
   发布页：  https://<你的域名>/upload/（班委/课代表）
   部署页：  https://<你的域名>/deploy/（管理员）
   面板配置：${PANEL_CONF}（600）
   部署参数：${DEPLOY_CONF}（600，可改仓库/分支/镜像）
   部署日志：/var/log/huiyingzhai-deploy.log
 
-  网页登录按班级名单校验姓名 + 学号，名单内首次登录自动开户。
+  网页登录按班级名单校验姓名 + 学号 + 密码；初始密码 263，登录后可在「我的」修改。
   班级通知机器人（可选）：微信填 PUSHPLUS_TOKEN + PUSHPLUS_TOPIC；
   QQ 官方机器人填 QQ_APP_ID + QQ_APP_SECRET + QQ_BOT_SECRET，重启 huiyingzhai。
 EOF

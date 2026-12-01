@@ -126,11 +126,13 @@
 <main>
   <section id="login" class="card login hidden">
     <h2>进入汇英斋</h2>
-    <p class="muted">使用班级名单中的姓名和学号。</p>
+    <p class="muted">使用班级名单中的姓名、学号和密码。初始密码为 263，登录后可在「我的」中修改。</p>
     <label for="name">姓名</label>
     <input id="name" autocomplete="name">
     <label for="studentId">学号</label>
     <input id="studentId" inputmode="numeric">
+    <label for="password">密码</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="初始密码 263">
     <div class="row" style="margin-top:14px"><button id="login-btn" class="btn primary">进入</button></div>
     <div id="login-msg" class="msg"></div>
   </section>
@@ -275,6 +277,7 @@
       body: JSON.stringify({ action: name, data: data || {} }),
     });
     const body = await resp.json().catch(() => ({}));
+    if (resp.status === 401) { showLogin("登录已过期，请重新登录"); throw new Error("登录已过期"); }
     if (!resp.ok || !body.ok) throw new Error(body.msg || body.message || "操作失败");
     return body;
   }
@@ -289,6 +292,7 @@
       form.append("dir", dir || "forum");
       const resp = await api("/me/api/app/upload", { method: "POST", body: form });
       const body = await resp.json().catch(() => ({}));
+      if (resp.status === 401) { showLogin("登录已过期，请重新登录"); throw new Error("登录已过期"); }
       if (!resp.ok || !body.ok) throw new Error(body.msg || body.message || "附件上传失败");
       out.push({ fileID: body.fileID, name: body.name, size: body.size, type: body.type });
     }
@@ -303,11 +307,19 @@
   }
   function showLogin(message) {
     state.csrf = ""; state.user = ""; state.identity = null;
+    aiConfigured = false;
     $("app").classList.add("hidden");
     $("login").classList.remove("hidden");
     $("login-msg").textContent = message || "";
+    $("name").value = "";
+    $("studentId").value = "";
+    $("password").value = "";
     $("ai-fab").classList.add("hidden");
     $("ai-panel").classList.add("hidden");
+    $("ai-result").textContent = "";
+    $("ai-question").value = "";
+    $("ai-status").textContent = "未配置";
+    $("ai-key-input").value = "";
     setTimeout(() => $("name").focus(), 30);
   }
   function showApp() {
@@ -490,7 +502,8 @@
   async function login() {
     const name = $("name").value.trim();
     const studentId = $("studentId").value.trim();
-    if (!name || !studentId) { $("login-msg").textContent = "请输入姓名和学号"; return; }
+    const password = $("password").value;
+    if (!name || !studentId || !password) { $("login-msg").textContent = "请输入姓名、学号和密码"; return; }
     $("login-btn").disabled = true;
     $("login-msg").textContent = "登录中…";
     try {
@@ -498,7 +511,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, studentId }),
+        body: JSON.stringify({ name, studentId, password }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) { $("login-msg").textContent = data.message || "登录失败"; return; }
@@ -593,9 +606,9 @@
   async function viewSubject(key) {
     const subject = SUBJECTS.find((s) => s.key === key);
     const [settings, rep, tasks] = await Promise.all([
-      action("getSubjectSettings", { subject: key }).catch(() => ({ item: null })),
-      action("getSubjectRep", { subject: key }).catch(() => ({ item: null })),
-      action("listSubjectTasks", { subject: key }).catch(() => ({ list: [] })),
+      action("getSubjectSettings", { subject: key }),
+      action("getSubjectRep", { subject: key }),
+      action("listSubjectTasks", { subject: key }),
     ]);
     const st = settings.item || {};
     const rp = rep.item || {};
@@ -688,7 +701,7 @@
     const items = list.map((item) => {
       const start = Number(item.activityTime) || 0;
       const end = Number(item.endTime) || 0;
-      const timeText = start ? fmt(start) + (end ? " 至 " + fmt(end) : "") : "待定";
+      const timeText = start ? fmt(start) + (end ? " 至 " + fmt(end) : "") : (end ? "截止 " + fmt(end) : "待定");
       const endedAt = end || start;
       const status = endedAt
         ? '<span class="tag ' + (endedAt < Date.now() ? "gray" : "green") + '">' + (endedAt < Date.now() ? "已结束" : "招募中") + "</span>"
@@ -714,7 +727,7 @@
     const signup = /^https?:\/\//i.test(String(item.signupUrl || "")) ? item.signupUrl : "";
     const start = Number(item.activityTime) || 0;
     const end = Number(item.endTime) || 0;
-    const timeText = start ? fmt(start) + (end ? " 至 " + fmt(end) : "") : "待定";
+    const timeText = start ? fmt(start) + (end ? " 至 " + fmt(end) : "") : (end ? "截止 " + fmt(end) : "待定");
     const place = String(item.place || "").trim();
     $("view").innerHTML =
       backButton("返回志愿活动", "tab-volunteer") +
@@ -818,31 +831,62 @@
       '<div class="row" style="margin-top:16px">' + (canUpload() ? '<a class="btn small primary" href="/upload/">发布内容</a>' : "") +
       '<a class="btn secondary small" href="/manual/">使用说明书</a>' +
       '<button class="btn secondary small" data-act="logout">退出</button></div>' +
-      "</div>";
+      "</div>" +
+      '<div class="card"><div class="detail-title">修改密码</div>' +
+      '<label for="pwd-old">当前密码</label><input id="pwd-old" type="password" autocomplete="current-password">' +
+      '<label for="pwd-new">新密码</label><input id="pwd-new" type="password" autocomplete="new-password">' +
+      '<label for="pwd-confirm">确认新密码</label><input id="pwd-confirm" type="password" autocomplete="new-password">' +
+      '<div class="row" style="margin-top:12px"><button class="btn primary small" data-act="change-password">保存新密码</button></div>' +
+      '<div id="pwd-msg" class="msg"></div>' +
+      '<div class="muted">初始密码为 263；新密码至少 3 位，修改后下次登录使用新密码。</div></div>';
   }
 
+  async function changePassword() {
+    const oldPassword = $("pwd-old").value;
+    const newPassword = $("pwd-new").value;
+    const confirmPassword = $("pwd-confirm").value;
+    if (!oldPassword || !newPassword || !confirmPassword) { setMsg("pwd-msg", "请填写三项密码", true); return; }
+    if (newPassword.length < 3 || newPassword.length > 64) { setMsg("pwd-msg", "新密码至少 3 位、最多 64 位", true); return; }
+    if (newPassword !== confirmPassword) { setMsg("pwd-msg", "两次输入的新密码不一致", true); return; }
+    setMsg("pwd-msg", "正在更新…");
+    try {
+      await action("changePassword", { oldPassword, newPassword });
+      $("pwd-old").value = "";
+      $("pwd-new").value = "";
+      $("pwd-confirm").value = "";
+      setMsg("pwd-msg", "密码已更新，下次登录请使用新密码");
+    } catch (e) { setMsg("pwd-msg", e.message || "修改失败", true); }
+  }
+
+  let forumBusy = false;
   async function submitPost() {
+    if (forumBusy) return;
     const content = $("post-content").value.trim();
     const files = $("post-files").files;
     if (!content && (!files || !files.length)) { setMsg("post-msg", "请填写内容或添加附件", true); return; }
     setMsg("post-msg", "正在上传/发布…");
+    forumBusy = true;
     try {
       const attachments = await uploadFiles($("post-files"), "forum");
       await action("createPost", { content, attachments });
       await viewForum();
     } catch (e) { setMsg("post-msg", e.message || "发布失败", true); }
+    finally { forumBusy = false; }
   }
   async function submitReply(button) {
+    if (forumBusy) return;
     const postId = button.dataset.post;
     const content = $("reply-content").value.trim();
     const files = $("reply-files").files;
     if (!content && (!files || !files.length)) { setMsg("reply-msg", "请填写回复或添加附件", true); return; }
     setMsg("reply-msg", "正在上传/回复…");
+    forumBusy = true;
     try {
       const attachments = await uploadFiles($("reply-files"), "forum");
       await action("createReply", { postId, content, attachments });
       await viewPost(postId);
     } catch (e) { setMsg("reply-msg", e.message || "回复失败", true); }
+    finally { forumBusy = false; }
   }
   async function toggleHomework(button) {
     const next = button.dataset.done !== "1";
@@ -926,10 +970,12 @@
     else if (act === "tab-activity") setTab("activity");
     else if (act === "tab-volunteer") setTab("volunteer");
     else if (act === "tab-forum") setTab("forum");
+    else if (act === "change-password") changePassword();
     else if (act === "logout") logout();
   });
   $("login-btn").addEventListener("click", login);
-  $("studentId").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+  $("studentId").addEventListener("keydown", (e) => { if (e.key === "Enter") $("password").focus(); });
+  $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
   $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("studentId").focus(); });
   $("ai-fab").addEventListener("click", () => setAiPanel($("ai-panel").classList.contains("hidden")));
   $("ai-close").addEventListener("click", () => setAiPanel(false));

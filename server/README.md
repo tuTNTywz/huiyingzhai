@@ -5,7 +5,7 @@
 - 网页版：`https://<域名>/huiyingzhai/`
 - 发布页：`https://<域名>/upload/`（班委 / 课代表）
 - 部署控制台：`https://<域名>/deploy/`（管理员）
-- 登录：班级名单中的 **姓名 + 学号**；名单内学号首次登录自动创建网页身份
+- 登录：班级名单中的 **姓名 + 学号 + 密码**；初始密码 `263`，登录后可在「我的」中修改；名单内学号首次登录自动创建网页身份
 - 权限：管理员、班委、课代表、普通同学，服务端统一校验
 
 ## 目录结构
@@ -18,6 +18,7 @@ server/
 │   ├── auth.py      # 会话解析
 │   ├── config.py    # 环境变量
 │   ├── db.py        # SQLite 文档存储
+│   ├── passwords.py # PBKDF2 密码哈希
 │   ├── files.py     # 附件上传/删除
 │   ├── qqbot.py     # QQ 官方机器人 Webhook 与发送
 │   └── robot.py     # PushPlus / 企业微信 / QQ 通知
@@ -29,6 +30,7 @@ server/
 │   ├── *.service / *.path     # systemd 单元
 │   └── huiyingzhai_web.html / deploy_page.html
 ├── scripts/import_roster.py   # 学号名单导入
+├── scripts/reset_password.py  # 管理员重置账号密码
 └── data/ uploads/             # 运行时数据（不提交）
 ```
 
@@ -96,15 +98,15 @@ cd /opt/huiyingzhai/server
 sudo -u huiyingzhai .venv/bin/python scripts/import_roster.py /path/to/roster.json
 ```
 
-按学号 upsert，可重复执行；JSON 数组和 JSON Lines 都支持。网页登录和发布权限都以名单为准。
+按学号 upsert，可重复执行；JSON 数组和 JSON Lines 都支持。网页登录和发布权限都以名单为准；名单中的职务调整会在该账号下次登录时同步。
 
 ## 网页功能
 
 ### 登录与身份
 
-- 打开 `/huiyingzhai/` 或 `/upload/`，填写名单中的姓名 + 学号；
+- 打开 `/huiyingzhai/` 或 `/upload/`，填写名单中的姓名、学号和密码（初始密码 `263`）；
 - 名单内学号首次登录自动创建网页身份，无需注册；
-- 姓名不匹配或学号不在名单会被拒绝；
+- 姓名不匹配、密码错误或学号不在名单会被拒绝；密码使用 PBKDF2 哈希保存，可在网页版「我的」中修改；
 - 角色由名单职务决定：管理员/班长 → admin，其他班委 → committee，普通同学 → student。
 
 ### 栏目
@@ -140,11 +142,11 @@ sudo -u huiyingzhai .venv/bin/python scripts/import_roster.py /path/to/roster.js
 
 学科发布按科目完全摊开：每个学科都有独立表单和「发布通知 / 批量发布 / 历史记录」按钮。批量发布仅用于学科作业，会直接发送所有已经填写标题的学科；多个学科同时发布时标题统一为「学科作业」，每个学科各自生成一条独立记录。每个发布表单都有「历史记录」：选中旧记录填充后发布，会更新原记录的时间为现在，不新建记录；更新发布同样会发送微信/QQ 机器人通知。
 
-附件最多 5 个、单个 ≤20MB。
+附件最多 5 个、单个 ≤20MB；为安全起见禁止上传 HTML/SVG/JS 等可在浏览器直接执行的网页或脚本类型。
 
 ### 网页部署控制台
 
-管理员打开 `/deploy/`，用姓名 + 学号登录：
+管理员打开 `/deploy/`，用姓名、学号和密码登录：
 
 1. 从 GitHub 下载当前分支源码；
 2. 备份当前版本（保留最近 5 份）；
@@ -231,7 +233,7 @@ sudo tar czf /root/huiyingzhai-panel-$(date +%F).tar.gz -C /var/lib/huiyingzhai-
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/health` | 健康检查 |
-| POST | `/api/web/token` | 面板用共享密钥换取名单学号的后端会话 |
+| POST | `/api/web/token` | 面板用共享密钥 + 姓名/学号/密码换取后端会话 |
 | POST | `/api/action` | 业务 action，需 `Authorization: Bearer <token>` |
 | POST | `/api/upload` | 附件上传，需登录，multipart 字段 `file` |
 | GET | `/uploads/...` | 附件静态访问 |
@@ -246,13 +248,14 @@ sudo tar czf /root/huiyingzhai-panel-$(date +%F).tar.gz -C /var/lib/huiyingzhai-
 - 普通填充：本地规则识别，不上传文字、不调用外部服务；
 - AI 填充：用户自选常用模型（DeepSeek / 通义千问 / Kimi / GLM / OpenAI / SiliconFlow）并填写自己的 API Key；Key 用 `AI_KEY_SECRET`（留空回退 `WEB_PANEL_SECRET`）加密后存服务器，接口只返回尾号，不回显明文；模型请求由服务器代理，费用由用户自己的账号承担。
 
-业务 action：`listHomeworks`、`getHomework`、`publishHomework`、`deleteHomework`、`setHomeworkStatus`、`listActivities`、`getActivity`、`publishActivity`、`deleteActivity`、`listVolunteers`、`publishVolunteer`、`listSubjectTasks`、`getSubjectSettings`、`getSubjectRep`、`publishSubjectTask`、`deleteSubjectTask`、`publishNotice`、`deleteNotice`、`fetchHomeworkNotices`、`listPosts`、`getPost`、`listReplies`、`createPost`、`createReply`。
+业务 action：`listHomeworks`、`getHomework`、`publishHomework`、`deleteHomework`、`setHomeworkStatus`、`listActivities`、`getActivity`、`publishActivity`、`deleteActivity`、`listVolunteers`、`publishVolunteer`、`listSubjectTasks`、`getSubjectSettings`、`getSubjectRep`、`publishSubjectTask`、`deleteSubjectTask`、`publishNotice`、`deleteNotice`、`fetchHomeworkNotices`、`listPosts`、`getPost`、`listReplies`、`createPost`、`createReply`、`changePassword`。
 
 ## 常见问题
 
 | 现象 | 处理 |
 | --- | --- |
-| 登录提示“姓名与学号不匹配” | 确认姓名与班级名单完全一致 |
+| 登录提示“姓名与学号不匹配”或“密码错误” | 确认姓名与班级名单完全一致，密码先试初始密码 263；改过又忘记需管理员重置 |
+| 忘记密码 | 初始密码为 `263`；登录后在「我的」修改。已改过又忘记的，管理员在服务器执行 `sudo -u huiyingzhai .venv/bin/python scripts/reset_password.py 学号 新密码` |
 | 登录提示“该学号不在班级名单” | 先把学号加入 roster（`scripts/import_roster.py`） |
 | 上传页没有发布表单 | 该账号不是班委/课代表/管理员 |
 | 网页 502 | `systemctl status huiyingzhai`、`journalctl -u huiyingzhai -n 100` |
@@ -260,4 +263,4 @@ sudo tar czf /root/huiyingzhai-panel-$(date +%F).tar.gz -C /var/lib/huiyingzhai-
 | 附件 413 | 单个 ≤20MB；Nginx `client_max_body_size` ≥25m |
 | 通知机器人没收到 | 检查 `.env`、重启后端、看 `journalctl` 中的「通知失败」 |
 | QQ 主动消息失败 | `40034105` 群主未开启主动消息；`40034101` 机器人不在群 |
-| 页面编辑找不到工具条 | 先用管理员姓名 + 学号登录 `/upload/` |
+| 页面编辑找不到工具条 | 先用管理员姓名、学号和密码登录 `/upload/` |

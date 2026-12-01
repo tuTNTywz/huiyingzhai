@@ -1,11 +1,12 @@
 # 业务接口：所有写操作在服务端校验权限，读操作返回与云开发一致的文档结构
 from __future__ import annotations
 
+import hmac
 import time
 from typing import Any, Optional
 
 from . import db as store
-from . import robot
+from . import passwords, robot
 from .files import delete_uploads
 
 # 学科板块白名单（与网页版保持一致）
@@ -31,7 +32,7 @@ SUBJECT_NAMES = {
     "defense": "国防教育",
     "ideology": "思想道德与法治",
     "pe": "体育",
-    "career": "职业生涯规划",
+    "career": "大学生职业生涯发展与规划",
 }
 
 
@@ -57,6 +58,10 @@ def _int(value: Any, default: int = 0) -> int:
 # 班委或管理员均视为管理角色（可发布/删除作业、活动等）
 def is_manager(user: dict) -> bool:
     return user.get("role") in ("committee", "admin")
+
+
+def is_study(user: dict) -> bool:
+    return user.get("role") == "admin" or user.get("position") == "学习委员"
 
 
 # 判断是否某科目课代表：名单 roster 集合中该学号的 repSubjects 包含该科目
@@ -167,6 +172,7 @@ def homework_done(openid: Any, homework_id: Any) -> bool:
 
 # 未注册用户仍可浏览读接口，写操作一律拦截
 WRITE_ACTIONS = {
+    "changePassword",
     "publishSubjectTask",
     "deleteSubjectTask",
     "publishHomework",
@@ -183,12 +189,63 @@ WRITE_ACTIONS = {
 }
 
 
+def seed_initial_passwords() -> int:
+    """给还没有密码的已有账号设置初始密码；不覆盖用户已经改过的密码。"""
+    changed = 0
+    now = store.now_ms()
+    for user in store.find("users"):
+        if user.get("passwordHash"):
+            continue
+        user_id = user.get("_id")
+        if not user_id:
+            continue
+        store.update(
+            "users",
+            user_id,
+            {
+                "passwordHash": passwords.hash_password(passwords.INITIAL_PASSWORD),
+                "passwordUpdatedAt": now,
+            },
+        )
+        changed += 1
+    return changed
+
+
 async def handle_action(user: dict, action: str, data: Optional[dict] = None) -> dict:
     data = data if isinstance(data, dict) else {}
     openid = user.get("_openid")
 
     if action in WRITE_ACTIONS and not user.get("registered"):
         return {"ok": False, "msg": "请先登录"}
+
+    if action == "changePassword":
+        old_password = str(data.get("oldPassword") or "")
+        new_password = str(data.get("newPassword") or "")
+        if not old_password:
+            return {"ok": False, "msg": "请输入当前密码"}
+        error = passwords.validate_new_password(new_password)
+        if error:
+            return {"ok": False, "msg": error}
+        stored = str(user.get("passwordHash") or "")
+        if stored:
+            if not passwords.verify_password(old_password, stored):
+                return {"ok": False, "msg": "当前密码不正确"}
+        elif not hmac.compare_digest(old_password, passwords.INITIAL_PASSWORD):
+            return {"ok": False, "msg": "当前密码不正确"}
+        if hmac.compare_digest(old_password, new_password):
+            return {"ok": False, "msg": "新密码不能与当前密码相同"}
+        user_id = user.get("_id")
+        if not user_id:
+            return {"ok": False, "msg": "账号不存在"}
+        store.update(
+            "users",
+            user_id,
+            {
+                "passwordHash": passwords.hash_password(new_password),
+                "passwordUpdatedAt": store.now_ms(),
+            },
+        )
+        return {"ok": True, "msg": "密码已更新"}
 
     if action == "getSubjectSettings":
         key = _str(data.get("subject"))
@@ -384,8 +441,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
 
     # ===== 班级作业 =====
     if action == "publishHomework":
-        if not is_manager(user):
-            return {"ok": False, "msg": "仅班委或管理员可发布作业"}
+        if not is_study(user):
+            return {"ok": False, "msg": "仅学习委员或管理员可发布作业"}
         if not data.get("title"):
             return {"ok": False, "msg": "请填写作业标题"}
 
@@ -464,8 +521,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         homework = get_doc_or_none("homeworks", data.get("id"))
         if not homework:
             return {"ok": False, "msg": "作业不存在"}
-        if not is_manager(user):
-            return {"ok": False, "msg": "仅班委或管理员可删除作业"}
+        if not is_study(user):
+            return {"ok": False, "msg": "仅学习委员或管理员可删除作业"}
 
         store.remove("homeworks", homework.get("_id"))
         # 同步移除该作业产生的通知
@@ -548,8 +605,13 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 limit=100,
             )
         elif kind == "subject":
+            subject_filter = str(data.get("subject") or "")
             rows = store.find(
-                "subject_tasks", sort_by="createTime", direction="desc", limit=100
+                "subject_tasks",
+                (lambda t: t.get("subject") == subject_filter) if subject_filter else None,
+                sort_by="createTime",
+                direction="desc",
+                limit=100,
             )
         else:
             return {"ok": False, "msg": "不支持的历史类型"}
@@ -561,8 +623,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         payload = data.get("data") if isinstance(data.get("data"), dict) else {}
         now = _now_ms()
         if kind == "homework":
-            if not is_manager(user):
-                return {"ok": False, "msg": "仅班委或管理员可更新作业"}
+            if not is_study(user):
+                return {"ok": False, "msg": "仅学习委员或管理员可更新作业"}
             record = get_doc_or_none("homeworks", record_id)
             if not record:
                 return {"ok": False, "msg": "作业不存在"}

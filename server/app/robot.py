@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -24,6 +25,10 @@ from .config import config
 MAX_TEXT = 600
 PUSHPLUS_API = "https://www.pushplus.plus/send"
 _tasks: set[asyncio.Task] = set()
+try:
+    CN_TZ = ZoneInfo("Asia/Shanghai")
+except Exception:
+    CN_TZ = timezone(timedelta(hours=8), "Asia/Shanghai")
 
 
 def _fmt_time(ms: Any) -> str:
@@ -34,7 +39,7 @@ def _fmt_time(ms: Any) -> str:
     if value <= 0:
         return ""
     try:
-        return datetime.fromtimestamp(value / 1000).strftime("%Y-%m-%d %H:%M")
+        return datetime.fromtimestamp(value / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
     except (OSError, OverflowError, ValueError):
         return ""
 
@@ -352,21 +357,21 @@ def notify_subject_batch(*, subjects: Any, creator_name: Any) -> None:
     contents = {row["content"] for row in rows if row["content"]}
     if len(deadlines) == 1:
         lines.append("> 截止：%s" % next(iter(deadlines)))
-    if len(contents) == 1:
+    if len(contents) == 1 and len(deadlines) <= 1:
         lines.append("> 说明：%s" % _clip_block(next(iter(contents)), 1000))
-    elif contents:
+    if len(contents) > 1 or len(deadlines) > 1:
         for row in rows:
-            text = _clip_block(row["content"], 260)
+            text = _clip_block(row["content"], 140)
             deadline = _fmt_time(row["deadline"])
-            line = "> %s：%s" % (row["name"], text or "（无详细内容）")
-            if deadline:
-                line += "（截止 %s）" % deadline
+            if text and deadline:
+                line = "> %s：%s（截止 %s）" % (row["name"], text, deadline)
+            elif text:
+                line = "> %s：%s" % (row["name"], text)
+            elif deadline:
+                line = "> %s：截止 %s" % (row["name"], deadline)
+            else:
+                continue
             lines.append(line)
-    elif len(deadlines) > 1:
-        for row in rows:
-            deadline = _fmt_time(row["deadline"])
-            if deadline:
-                lines.append("> %s：截止 %s" % (row["name"], deadline))
 
     seen = set()
     attachments = []
@@ -378,7 +383,7 @@ def notify_subject_batch(*, subjects: Any, creator_name: Any) -> None:
             if fid and fid not in seen:
                 seen.add(fid)
                 attachments.append(item)
-    lines.extend(_attachment_lines(attachments))
+    lines.extend(_attachment_lines(attachments[:10]))
     link = _web_link()
     if link:
         lines.append(link)

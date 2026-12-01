@@ -359,8 +359,8 @@ def identity_from_app(data: dict) -> dict:
     }
 
 
-def fetch_app_identity(student_id: str):
-    status, data = app_json("/api/web/token", {"studentId": student_id})
+def fetch_app_identity(student_id: str, password: str):
+    status, data = app_json("/api/web/token", {"studentId": student_id, "password": password})
     if status == 200 and data.get("ok"):
         return data, ""
     return None, data.get("msg") or "无法同步班级身份（检查共享密钥）"
@@ -386,16 +386,8 @@ def create_session(username: str, app_token: str = "", identity=None) -> tuple[s
 
 
 def refresh_app_token(record: dict) -> str:
-    identity = record.get("identity") or {}
-    student_id = str(identity.get("studentId") or "").strip()
-    if not student_id:
-        return ""
-    data, _err = fetch_app_identity(student_id)
-    if not data:
-        return ""
-    record["app_token"] = str(data.get("token") or "")
-    record["identity"] = identity_from_app(data)
-    return record["app_token"]
+    # 面板不在内存里保存明文密码；后端 token 与面板会话同为 30 天，过期后要求重新登录
+    return ""
 
 
 def ensure_app_token(record: dict) -> str:
@@ -770,7 +762,7 @@ MANUAL_HTML = """<!doctype html>
     <div class="sec-head"><span class="sec-num">01</span><h2>快速开始</h2></div>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><b>打开网页版</b><p>浏览器访问 <b>https://tutnt.com/huiyingzhai/</b>（或班级公布的域名）。</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><b>姓名 + 学号登录</b><p>填写班级名单中的真实姓名和学号。名单内的学号首次登录会自动创建网页身份，无需单独注册。</p></div></div>
+      <div class="step"><span class="step-num">2</span><div><b>姓名 + 学号 + 密码登录</b><p>填写班级名单中的真实姓名、学号和密码。初始密码为 263，登录后可在「我的」中修改；名单内的学号首次登录会自动创建网页身份。</p></div></div>
       <div class="step"><span class="step-num">3</span><div>
         <b>打开微信通知</b>
         <p>关注班级使用的服务号并关闭「消息免打扰」，发布作业/活动时能及时收到提醒；不需要可以跳过。</p>
@@ -804,21 +796,21 @@ MANUAL_HTML = """<!doctype html>
       </div></div>
       <div class="step"><span class="step-num">4</span><div><b>开始使用</b><p>顶部切换作业、活动、志愿活动、交流、通知和我的；手机和电脑浏览器都可以。</p></div></div>
     </div>
-    <div class="tip">学号必须与班级名单一致；姓名不匹配会被拒绝登录。不要使用他人学号。</div>
+    <div class="tip">学号必须与班级名单一致；姓名或密码不匹配会被拒绝登录。初始密码为 263，请登录后在「我的」中及时修改。</div>
     <div class="tip">作业、活动、志愿活动、交流、通知和学科任务列表顶部都有关键词搜索框，输入标题、正文或发布人即可即时过滤。</div>
     <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问。助手面板里可直接选择模型、填写自己的 API Key；它与发布页 AI 填充共用同一套加密存储。</div>
   </section>
 
   <section id="login" class="section reveal">
     <div class="sec-head"><span class="sec-num">02</span><h2>登录与身份</h2></div>
-    <p>登录只需要姓名和学号；班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
+    <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
     <div class="roles">
       <div class="role"><h3>普通同学</h3><p>查看作业、活动、志愿活动，参与交流，接收通知。</p></div>
       <div class="role"><h3>班委</h3><p>发布活动、志愿活动；学习委员还可发布作业；可删除对应内容。</p></div>
       <div class="role"><h3>课代表 / 管理员</h3><p>课代表发布本人负责科目的任务；管理员拥有全部权限。</p></div>
     </div>
-    <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
-    <div class="tip">登录状态保存在浏览器 Cookie 中，有效期约 30 天；退出在「我的」页面。</div>
+    <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
+    <div class="tip">登录状态保存在浏览器 Cookie 中，有效期约 30 天；密码在「我的」→「修改密码」中更换，退出也在「我的」页面。</div>
   </section>
 
   <section id="homework" class="section reveal">
@@ -875,17 +867,18 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="mine" class="section reveal">
     <div class="sec-head"><span class="sec-num">08</span><h2>我的</h2></div>
-    <p>「我的」显示姓名、学号、班级、职位、身份和负责科目。</p>
+    <p>「我的」显示姓名、学号、班级、职位、身份和负责科目，并提供「修改密码」入口。</p>
     <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><b>上传入口</b><p>班委和课代表会看到「发布内容」按钮，进入 <b>/upload/</b>。</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><b>使用说明书</b><p>可随时返回本页面查看操作说明。</p></div></div>
-      <div class="step"><span class="step-num">3</span><div><b>退出</b><p>点击「退出」清除当前浏览器登录状态。</p></div></div>
+      <div class="step"><span class="step-num">1</span><div><b>修改密码</b><p>填写当前密码、新密码和确认新密码，保存后下次登录使用新密码。初始密码为 263，新密码至少 3 位。</p></div></div>
+      <div class="step"><span class="step-num">2</span><div><b>上传入口</b><p>班委和课代表会看到「发布内容」按钮，进入 <b>/upload/</b>。</p></div></div>
+      <div class="step"><span class="step-num">3</span><div><b>使用说明书</b><p>可随时返回本页面查看操作说明。</p></div></div>
+      <div class="step"><span class="step-num">4</span><div><b>退出</b><p>点击「退出」清除当前浏览器登录状态。</p></div></div>
     </div>
   </section>
 
   <section id="publish" class="section reveal">
     <div class="sec-head"><span class="sec-num">09</span><h2>发布内容（班委 / 课代表）</h2></div>
-    <p>打开 <b>/upload/</b>，用姓名 + 学号登录后，按身份显示可发布的表单。</p>
+    <p>打开 <b>/upload/</b>，用姓名、学号和密码登录后，按身份显示可发布的表单。</p>
     <table>
       <thead><tr><th>身份 / 职务</th><th>可发布</th></tr></thead>
       <tbody>
@@ -916,12 +909,16 @@ MANUAL_HTML = """<!doctype html>
   <section id="faq" class="section reveal">
     <div class="sec-head"><span class="sec-num">11</span><h2>常见问题</h2></div>
     <div class="faq-item">
-      <button class="faq-q">登录提示“姓名与学号不匹配”？<span>＋</span></button>
-      <div class="faq-a"><p>姓名必须与班级名单完全一致；确认学号没有输错。名单外的学号不能登录。</p></div>
+      <button class="faq-q">登录提示“姓名与学号不匹配”或密码错误？<span>＋</span></button>
+      <div class="faq-a"><p>姓名必须与班级名单完全一致；确认学号和密码没有输错。初始密码为 263；名单外的学号不能登录。</p></div>
     </div>
     <div class="faq-item">
       <button class="faq-q">为什么看不到发布按钮？<span>＋</span></button>
       <div class="faq-a"><p>发布只对班委、课代表和管理员开放；普通同学只能浏览、交流。</p></div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q">忘记密码 / 初始密码是什么？<span>＋</span></button>
+      <div class="faq-a"><p>所有账号初始密码为 263。登录后到「我的」→「修改密码」更换；如果已经修改过又忘记，需要管理员在服务器上重置该账号密码。</p></div>
     </div>
     <div class="faq-item">
       <button class="faq-q">通知里的链接打不开？<span>＋</span></button>
@@ -929,7 +926,7 @@ MANUAL_HTML = """<!doctype html>
     </div>
     <div class="faq-item">
       <button class="faq-q">忘记登录状态 / 需要换账号？<span>＋</span></button>
-      <div class="faq-a"><p>到「我的」点「退出」，再用另一个姓名 + 学号登录。</p></div>
+      <div class="faq-a"><p>到「我的」点「退出」，再用另一个姓名、学号和密码登录。</p></div>
     </div>
     <div class="faq-item">
       <button class="faq-q">多学科作业怎么一次发？<span>＋</span></button>
@@ -1182,11 +1179,13 @@ UPLOAD_HTML = """<!doctype html>
 
   <section id="login" class="card hidden">
     <h2>用班级身份登录</h2>
-    <div class="sub" style="margin-bottom: 10px">填写班级名单中的姓名和学号。</div>
+    <div class="sub" style="margin-bottom: 10px">填写班级名单中的姓名、学号和密码。初始密码为 263，登录后可在网页版「我的」中修改。</div>
     <label for="name">姓名</label>
     <input id="name" autocomplete="name">
     <label for="studentId">学号</label>
     <input id="studentId" inputmode="numeric" placeholder="班级名单中的学号">
+    <label for="password">密码</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="初始密码 263">
     <div class="row" style="margin-top: 14px"><button id="login-btn" class="primary">进入</button></div>
     <div id="login-msg" class="msg"></div>
   </section>
@@ -1299,6 +1298,8 @@ UPLOAD_HTML = """<!doctype html>
   let subjectOptions = [];
   let historyContext = null;
   let historyRecords = [];
+  let batchBusy = false;
+  let subjectBusy = false;
   const SUBJECT_ALIASES = {
     english: ["英语"], math: ["数学", "高数"], psychology: ["心理"],
     ai: ["人工智能", "AI"], physics: ["物理"], defense: ["国防"],
@@ -1314,18 +1315,49 @@ UPLOAD_HTML = """<!doctype html>
 
   function setMsg(id, text, isError) {
     const el = $(id);
+    if (!el) return;
     el.textContent = text || '';
     el.style.color = isError ? '#b4453a' : '';
   }
 
+  function clearDraftState() {
+    historyContext = null;
+    historyRecords = [];
+    [
+      'hw-title', 'hw-desc', 'hw-deadline', 'hw-files',
+      'act-title', 'act-time', 'act-place', 'act-content',
+      'vol-title', 'vol-start', 'vol-end', 'vol-content',
+      'notice-title', 'notice-content', 'notice-files',
+    ].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+    ['hw-msg', 'act-msg', 'vol-msg', 'notice-msg', 'subject-msg'].forEach((id) => setMsg(id, ''));
+    document.querySelectorAll('.subject-form').forEach((card) => {
+      card.querySelectorAll('.sf-title, .sf-content, .sf-deadline, .sf-files').forEach((el) => { el.value = ''; });
+      const msg = card.querySelector('.sf-msg'); if (msg) msg.textContent = '';
+      const pub = card.querySelector('[data-subject-publish]'); if (pub) pub.textContent = '发布通知';
+      const hist = card.querySelector('[data-subject-history]'); if (hist) hist.textContent = '历史记录';
+    });
+    $('history-modal').classList.add('hidden');
+    $('paste-input').value = '';
+    $('ai-key').value = '';
+    setMsg('ai-msg', '');
+    setMsg('paste-msg', '');
+    $('paste-detect').textContent = '等待粘贴…';
+    $('ai-key-status').textContent = '未配置';
+    aiSettings = null;
+    setPasteMode('normal');
+    $('paste-panel').classList.add('hidden');
+    $('paste-fab').classList.add('hidden');
+  }
+
   function showLogin(message) {
     csrf = ''; user = ''; identity = null;
+    clearDraftState();
     $('dashboard').classList.add('hidden');
     $('login').classList.remove('hidden');
     $('login-msg').textContent = message || '';
+    $('name').value = '';
     $('studentId').value = '';
-    $('paste-fab').classList.add('hidden');
-    $('paste-panel').classList.add('hidden');
+    $('password').value = '';
     setTimeout(() => $('name').focus(), 30);
   }
 
@@ -1368,7 +1400,7 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   const PASTE_TYPE_NAMES = { homework: "作业", activity: "活动", volunteer: "志愿活动", notice: "通知", subject: "学科任务" };
-  const PASTE_MSG_IDS = { homework: "hw-msg", activity: "act-msg", volunteer: "vol-msg", notice: "notice-msg", subject: "sub-msg" };
+  const PASTE_MSG_IDS = { homework: "hw-msg", activity: "act-msg", volunteer: "vol-msg", notice: "notice-msg", subject: "subject-msg" };
 
   function normalizePasteKey(raw) {
     const key = String(raw || "").replace(/\s+/g, "").replace(/[（(].*?[)）]/g, "");
@@ -1541,8 +1573,8 @@ UPLOAD_HTML = """<!doctype html>
       "职业": "career", "生涯": "career",
     };
     if (raw) {
-      const hit = (subjects || []).find((item) =>
-        item.name === raw || item.name.indexOf(raw) >= 0 || raw.indexOf(item.name) >= 0
+      const hit = (subjectOptions || []).concat(subjects || []).find((item) =>
+        item.key === raw || item.name === raw || item.name.indexOf(raw) >= 0 || raw.indexOf(item.name) >= 0
       );
       if (hit) return hit.key;
       for (const alias of Object.keys(aliases)) {
@@ -1634,7 +1666,7 @@ UPLOAD_HTML = """<!doctype html>
       const card = subjectCard(section.key);
       if (!card) return;
       const fields = parsePaste(section.body);
-      const title = multiple ? '学科作业' : (fields.title || (section.body.split('\\n')[0] || '学科作业'));
+      const title = multiple ? '学科作业' : (fields.title || '学科作业');
       const metaLine = /^\s*(标题|名称|截止|截止时间|时间|开始时间|结束时间|地点|地址|科目|学科)\s*[:：]/;
       const bodyContent = section.body.split(String.fromCharCode(10)).filter((line) => !metaLine.test(line)).join(String.fromCharCode(10)).trim();
       const content = normalizeContent(fields.content || bodyContent || section.body);
@@ -1657,22 +1689,32 @@ UPLOAD_HTML = """<!doctype html>
   function fillSubjectItems(items) {
     if (!Array.isArray(items) || !items.length) return false;
     if (historyContext && historyContext.kind === 'subject') resetHistory('subject');
-    const multiple = items.length > 1;
-    let filled = 0;
-    let first = null;
+    const grouped = {};
     items.forEach((item) => {
       const key = resolveSubject({ subject: item.subject || '' }, String(item.subject || ''));
       const card = subjectCard(key);
       if (!card) return;
-      card.querySelector('.sf-title').value = multiple ? '学科作业' : (item.title || '学科作业');
-      card.querySelector('.sf-content').value = normalizeContent(item.content || '');
-      card.querySelector('.sf-deadline').value = parsePasteDate(item.deadline || '', 'deadline');
-      card.querySelector('.sf-files').value = '';
-      card.querySelector('.sf-msg').textContent = 'AI 已填充，请检查后发布';
-      filled += 1;
-      if (!first) first = card;
+      if (!grouped[key]) grouped[key] = { card: card, title: '', contents: [], deadline: '' };
+      const entry = grouped[key];
+      if (item.title && !entry.title) entry.title = item.title;
+      const content = normalizeContent(item.content || '');
+      if (content) entry.contents.push(content);
+      if (item.deadline) entry.deadline = item.deadline;
     });
-    if (!filled) return false;
+    const entries = Object.keys(grouped).map((key) => grouped[key]);
+    if (!entries.length) return false;
+    const multiple = entries.length > 1;
+    let filled = 0;
+    let first = null;
+    entries.forEach((entry) => {
+      entry.card.querySelector('.sf-title').value = multiple ? '学科作业' : (entry.title || '学科作业');
+      entry.card.querySelector('.sf-content').value = entry.contents.join(String.fromCharCode(10) + String.fromCharCode(10));
+      entry.card.querySelector('.sf-deadline').value = parsePasteDate(entry.deadline || '', 'deadline');
+      entry.card.querySelector('.sf-files').value = '';
+      entry.card.querySelector('.sf-msg').textContent = 'AI 已填充，请检查后发布';
+      filled += 1;
+      if (!first) first = entry.card;
+    });
     $('paste-panel').classList.add('hidden');
     if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setMsg('subject-msg', 'AI 已填充 ' + filled + ' 个学科，可点批量发布');
@@ -1685,6 +1727,7 @@ UPLOAD_HTML = """<!doctype html>
       setMsg("paste-msg", "当前身份没有发布" + PASTE_TYPE_NAMES[type] + "的权限", true);
       return false;
     }
+    if (historyContext && historyContext.kind === type) resetHistory(type);
     const title = fields.title || "";
     let content = normalizeContent(fields.content || "");
     if (type === "volunteer") {
@@ -1736,11 +1779,13 @@ UPLOAD_HTML = """<!doctype html>
       const subjectTitle = card.querySelector(".sf-title");
       const subjectContent = card.querySelector(".sf-content");
       const subjectDeadline = card.querySelector(".sf-deadline");
-      if (title) { subjectTitle.value = title; filled += 1; }
+      const subjectTitleValue = title || "学科作业";
+      subjectTitle.value = subjectTitleValue;
+      filled += 1;
       if (content) { subjectContent.value = content; filled += 1; }
       const deadline = parsePasteDate(fields.deadline || fields.time, "deadline");
       if (deadline) { subjectDeadline.value = deadline; filled += 1; }
-      card.querySelector(".sf-msg").textContent = "AI 已填充，请检查后发布";
+      card.querySelector(".sf-msg").textContent = "已填充，请检查后发布";
     } else if (type === "notice") {
       set("notice-title", title);
       set("notice-content", content);
@@ -1760,11 +1805,19 @@ UPLOAD_HTML = """<!doctype html>
     const text = $("paste-input").value.trim();
     if (!text) { setMsg("paste-msg", "请先粘贴内容", true); return; }
     const sections = splitSubjectSections(text);
-    if (sections.length > 1) {
+    const type = detectPasteType(text);
+    // 明确写了通知/活动/志愿活动时优先按该类型填充，避免正文提到学科就被拆成学科
+    if (type && type !== 'subject' && type !== 'homework') {
+      const explicitFields = parsePaste(text);
+      explicitFields.title = pasteTitle(explicitFields);
+      explicitFields.content = pasteContent(explicitFields);
+      applyPasteFields(type, explicitFields, text);
+      return;
+    }
+    if (sections.length) {
       fillSubjectSections(sections, '普通填充');
       return;
     }
-    const type = detectPasteType(text);
     if (!type) { setMsg("paste-msg", "未识别类型，请加上类型关键词", true); return; }
     const fields = parsePaste(text);
     fields.title = pasteTitle(fields);
@@ -1924,7 +1977,7 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   function renderIdentity(appError) {
-    if (!identity) { showLogin('请用姓名和学号登录'); return; }
+    if (!identity) { showLogin('请用姓名、学号和密码登录'); return; }
     $('identity').classList.remove('hidden');
     $('identity-tag').classList.remove('hidden');
     $('forms').classList.remove('hidden');
@@ -1977,7 +2030,8 @@ UPLOAD_HTML = """<!doctype html>
   async function login() {
     const name = $('name').value.trim();
     const studentId = $('studentId').value.trim();
-    if (!name || !studentId) { $('login-msg').textContent = '请输入姓名和学号'; return; }
+    const password = $('password').value;
+    if (!name || !studentId || !password) { $('login-msg').textContent = '请输入姓名、学号和密码'; return; }
     $('login-btn').disabled = true;
     $('login-msg').textContent = '登录中…';
     try {
@@ -1985,7 +2039,7 @@ UPLOAD_HTML = """<!doctype html>
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name, studentId: studentId })
+        body: JSON.stringify({ name: name, studentId: studentId, password: password })
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) { $('login-msg').textContent = data.message || ('登录失败（HTTP ' + resp.status + '）'); return; }
@@ -2101,12 +2155,13 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   async function publishSubjectForm(card) {
-    if (!card) return;
+    if (!card || batchBusy || subjectBusy) return;
     const subject = card.dataset.subject;
     const title = card.querySelector('.sf-title').value.trim();
     if (!title) { setMsg('subject-msg', subjectName(subject) + '：请填写标题', true); return; }
-    const publishButton = card.querySelector('[data-subject-publish]');
-    publishButton.disabled = true;
+    subjectBusy = true;
+    const allButtons = Array.from(document.querySelectorAll('#subject-batch-all, [data-subject-batch], [data-subject-publish]'));
+    allButtons.forEach((btn) => { btn.disabled = true; });
     try {
       const fresh = await uploadFiles(card.querySelector('.sf-files'), 'subject');
       const old = historyContext && historyContext.kind === 'subject' && historyContext.subject === subject
@@ -2121,10 +2176,10 @@ UPLOAD_HTML = """<!doctype html>
       };
       if (historyContext && historyContext.kind === 'subject' && historyContext.subject === subject) {
         await publishAction('republish', { kind: 'subject', id: historyContext.id, data: payload }, 'subject-msg');
+        resetHistory('subject');
       } else {
         await publishAction('publishSubjectTask', payload, 'subject-msg');
       }
-      resetHistory('subject');
       card.querySelector('.sf-title').value = '';
       card.querySelector('.sf-content').value = '';
       card.querySelector('.sf-deadline').value = '';
@@ -2133,16 +2188,19 @@ UPLOAD_HTML = """<!doctype html>
     } catch (err) {
       setMsg('subject-msg', err.message || '发布失败', true);
     } finally {
-      publishButton.disabled = false;
+      subjectBusy = false;
+      allButtons.forEach((btn) => { btn.disabled = false; });
     }
   }
 
   async function batchPublish() {
+    if (batchBusy || subjectBusy) return;
     const forms = Array.from(document.querySelectorAll('.subject-form'));
     const complete = forms.filter((card) => card.querySelector('.sf-title').value.trim());
     if (!complete.length) { setMsg('subject-msg', '没有填写标题的学科', true); return; }
-    const button = $('subject-batch-all');
-    button.disabled = true;
+    batchBusy = true;
+    const batchButtons = Array.from(document.querySelectorAll('#subject-batch-all, [data-subject-batch], [data-subject-publish]'));
+    batchButtons.forEach((btn) => { btn.disabled = true; });
     try {
       const items = [];
       for (const card of complete) {
@@ -2172,7 +2230,8 @@ UPLOAD_HTML = """<!doctype html>
     } catch (err) {
       setMsg('subject-msg', err.message || '批量发布失败', true);
     } finally {
-      button.disabled = false;
+      batchBusy = false;
+      batchButtons.forEach((btn) => { btn.disabled = false; });
     }
   }
 
@@ -2182,7 +2241,7 @@ UPLOAD_HTML = """<!doctype html>
     $('history-list').innerHTML = '<div class="history-hint">载入中…</div>';
     setMsg('history-msg', '');
     $('history-modal').classList.remove('hidden');
-    publishAction('listHistory', { kind: kind })
+    publishAction('listHistory', { kind: kind, subject: subjectFilter || '' })
       .then((result) => {
         let list = Array.isArray(result.list) ? result.list : [];
         if (kind === 'subject') {
@@ -2223,6 +2282,7 @@ UPLOAD_HTML = """<!doctype html>
 
   function markHistory(kind, record) {
     const previousSubject = historyContext && historyContext.kind === 'subject' ? historyContext.subject : '';
+    if (historyContext && historyContext.kind !== kind) resetHistory(historyContext.kind);
     historyContext = {
       kind: kind,
       id: record._id,
@@ -2299,7 +2359,7 @@ UPLOAD_HTML = """<!doctype html>
       setMsg('notice-msg', '已载入历史记录：发布将更新原记录，时间改为现在', false);
     } else {
       if (!subjectOptions.some((item) => item.key === record.subject)) {
-        setMsg('sub-msg', '该历史记录属于你没有权限的科目', true);
+        setMsg('subject-msg', '该历史记录属于你没有权限的科目', true);
         return;
       }
       const card = subjectCard(record.subject);
@@ -2446,7 +2506,8 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   $('login-btn').addEventListener('click', login);
-  $('studentId').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  $('studentId').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('password').focus(); });
+  $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('studentId').focus(); });
   $('logout').addEventListener('click', logout);
   $('subject-forms').addEventListener('click', (event) => {
@@ -2624,7 +2685,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _page_editor(self):
-        """仅管理员（姓名 + 学号登录）注入页面编辑工具条。"""
+        """仅管理员（姓名 + 学号 + 密码登录）注入页面编辑工具条。"""
         _token, record = self._session_record()
         if not record:
             return None
@@ -2814,8 +2875,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         name = str(data.get("name") or "").strip()
         student_id = str(data.get("studentId") or "").strip()
-        if not name or not student_id or len(name) > 40 or len(student_id) > 30:
-            self._send(400, json.dumps({"ok": False, "message": "请填写姓名和学号"}, ensure_ascii=False))
+        password = str(data.get("password") or "")
+        if not name or not student_id or not password or len(name) > 40 or len(student_id) > 30 or len(password) > 128:
+            self._send(400, json.dumps({"ok": False, "message": "请填写姓名、学号和密码"}, ensure_ascii=False))
             return
         ip = self._client_ip()
         if not _login_rate_ok(ip):
@@ -2825,11 +2887,11 @@ class Handler(BaseHTTPRequestHandler):
         if not APP_SECRET:
             self._send(503, json.dumps({"ok": False, "message": "网页登录未启用（缺少共享密钥）"}, ensure_ascii=False))
             return
-        app_data, error = fetch_app_identity(student_id)
+        app_data, error = fetch_app_identity(student_id, password)
         if not app_data:
             _login_failed(ip)
             time.sleep(0.4)
-            self._send(401, json.dumps({"ok": False, "message": error or "学号不在班级名单"}, ensure_ascii=False))
+            self._send(401, json.dumps({"ok": False, "message": error or "登录失败"}, ensure_ascii=False))
             return
         identity = identity_from_app(app_data)
         if (identity.get("name") or "").strip() != name:
@@ -2958,7 +3020,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._require_csrf(record):
             return
-        data = self._read_json()
+        data = self._read_json(limit=128 * 1024)
         if data is None:
             return
         action = str(data.get("action") or "")
@@ -2972,7 +3034,7 @@ class Handler(BaseHTTPRequestHandler):
             "publishHomework", "publishActivity", "publishSubjectTask",
             "publishNotice", "deleteNotice",
             "deleteHomework", "deleteActivity", "deleteSubjectTask",
-            "republish", "setHomeworkStatus",
+            "republish", "setHomeworkStatus", "changePassword",
         }
         if action not in allowed:
             self._send(400, json.dumps({"ok": False, "message": "不支持的操作"}, ensure_ascii=False))
