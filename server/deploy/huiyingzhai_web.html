@@ -610,13 +610,7 @@
 
   async function viewSubject(key) {
     const subject = SUBJECTS.find((s) => s.key === key);
-    const [settings, rep, tasks] = await Promise.all([
-      action("getSubjectSettings", { subject: key }),
-      action("getSubjectRep", { subject: key }),
-      action("listSubjectTasks", { subject: key }),
-    ]);
-    const st = settings.item || {};
-    const rp = rep.item || {};
+    const tasks = await action("listSubjectTasks", { subject: key });
     const list = Array.isArray(tasks.list) ? tasks.list : [];
     const taskHtml = list.map((task) => {
       const deadline = Number(task.deadline) || 0;
@@ -636,12 +630,8 @@
     }).join("");
     $("view").innerHTML =
       backButton("返回作业", "tab-homework") +
-      '<div class="card"><div class="detail-title">' + esc(subject ? subject.name : key) + "</div>" +
-      '<div class="profile" style="margin-top:12px"><div>任课老师</div><div>' + esc(st.teacher || "待设置") + "</div>" +
-      "<div>学分</div><div>" + esc(st.credit || "待设置") + "</div>" +
-      "<div>课程安排</div><div>" + esc(st.schedule || "待设置") + "</div>" +
-      "<div>课代表</div><div>" + esc(rp.name ? rp.name + "（" + (rp.studentId || "") + "）" : "暂未设置") + "</div></div></div>" +
-      searchBar("subject", "搜索任务标题、内容、发布人…") +
+      '<div class="card"><div class="detail-title">' + esc(subject ? subject.name : key) + "</div></div>" +
+      searchBar("subject", "搜索学科作业标题、内容、发布人…") +
       '<div class="section-head">学科作业 ' + (isAdmin() || reps().indexOf(key) >= 0 ? publishLink("发布学科作业", "subject-" + key) : "") + "</div>" +
       (taskHtml || empty("本科目暂无学科作业")) + searchEmpty();
   }
