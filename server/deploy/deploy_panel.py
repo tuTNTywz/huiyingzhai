@@ -1298,6 +1298,8 @@ UPLOAD_HTML = """<!doctype html>
   let subjectOptions = [];
   let historyContext = null;
   let historyRecords = [];
+  let historyKind = '';
+  let historyFilter = '';
   let batchBusy = false;
   let subjectBusy = false;
   const SUBJECT_ALIASES = {
@@ -1323,6 +1325,8 @@ UPLOAD_HTML = """<!doctype html>
   function clearDraftState() {
     historyContext = null;
     historyRecords = [];
+    historyKind = '';
+    historyFilter = '';
     [
       'hw-title', 'hw-desc', 'hw-deadline', 'hw-files',
       'act-title', 'act-time', 'act-place', 'act-content',
@@ -2236,16 +2240,18 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   function openHistory(kind, subjectFilter) {
+    historyKind = kind;
+    historyFilter = subjectFilter || '';
     const labels = { homework: '作业历史记录', activity: '活动历史记录', volunteer: '志愿活动历史记录', notice: '通知历史记录', subject: '学科作业历史记录' };
-    $('history-title').textContent = (labels[kind] || '历史记录') + (subjectFilter ? ' · ' + subjectName(subjectFilter) : '');
+    $('history-title').textContent = (labels[kind] || '历史记录') + (historyFilter ? ' · ' + subjectName(historyFilter) : '');
     $('history-list').innerHTML = '<div class="history-hint">载入中…</div>';
     setMsg('history-msg', '');
     $('history-modal').classList.remove('hidden');
-    publishAction('listHistory', { kind: kind, subject: subjectFilter || '' })
+    publishAction('listHistory', { kind: historyKind, subject: historyFilter })
       .then((result) => {
         let list = Array.isArray(result.list) ? result.list : [];
-        if (kind === 'subject') {
-          if (subjectFilter) list = list.filter((item) => item.subject === subjectFilter);
+        if (historyKind === 'subject') {
+          if (historyFilter) list = list.filter((item) => item.subject === historyFilter);
           else if (identity && identity.role !== 'admin') {
             list = list.filter((item) => subjectOptions.some((option) => option.key === item.subject));
           }
@@ -2258,7 +2264,7 @@ UPLOAD_HTML = """<!doctype html>
         $('history-list').innerHTML = list.map((item, index) => {
           const title = item.title || '(无标题)';
           const meta = [];
-          if (kind === 'subject' && item.subject) meta.push(subjectName(item.subject));
+          if (historyKind === 'subject' && item.subject) meta.push(subjectName(item.subject));
           meta.push(fmtTime(item.createTime));
           if (item.deadline) meta.push('截止：' + fmtTime(item.deadline));
           if (item.activityTime) meta.push('时间：' + fmtTime(item.activityTime));
@@ -2325,10 +2331,10 @@ UPLOAD_HTML = """<!doctype html>
     const record = historyRecords[index];
     if (!record) return;
     const title = $('history-title').textContent;
-    const kind = title.indexOf('志愿') >= 0 ? 'volunteer' :
+    const kind = historyKind || (title.indexOf('志愿') >= 0 ? 'volunteer' :
       title.indexOf('活动') >= 0 ? 'activity' :
       title.indexOf('作业') >= 0 ? 'homework' :
-      title.indexOf('通知') >= 0 ? 'notice' : 'subject';
+      title.indexOf('通知') >= 0 ? 'notice' : 'subject');
     closeHistory();
     if (kind === 'homework') {
       $('hw-files').value = '';
