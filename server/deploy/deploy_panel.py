@@ -1478,8 +1478,8 @@ UPLOAD_HTML = """<!doctype html>
 
   function hasSubjectInfo(text) {
     const raw = String(text || "");
-    if (!raw) return false;
-    const options = (subjectOptions && subjectOptions.length) ? subjectOptions : (subjects || []);
+    if (!raw || !subjectOptions || !subjectOptions.length) return false;
+    const options = subjectOptions;
     return options.some((item) => {
       if (item.name && raw.indexOf(item.name) >= 0) return true;
       const aliases = SUBJECT_ALIASES[item.key] || [];
@@ -1489,8 +1489,13 @@ UPLOAD_HTML = """<!doctype html>
 
   function effectivePasteType(text) {
     const type = detectPasteType(text);
-    // 有科目信息时优先学科作业，避免因为出现“作业”二字落到班级作业
-    if (hasSubjectInfo(text) && (!type || type === 'homework')) return 'subject';
+    const hasSubject = hasSubjectInfo(text);
+    // 有当前账号可发布的科目信息时优先学科作业，避免因为出现“作业”二字落到班级作业
+    if (hasSubject && (!type || type === 'homework')) return 'subject';
+    // 没有当前账号可发布的科目时，学科关键词不应阻止班级作业发布
+    if (type === 'subject' && !hasSubject && String(text || '').indexOf('作业') >= 0) {
+      return 'homework';
+    }
     return type;
   }
 
@@ -1998,6 +2003,8 @@ UPLOAD_HTML = """<!doctype html>
           return;
         }
         if (type === 'homework') type = 'subject';
+      } else if (type === 'subject' && !hasSubjectInfo(text) && text.indexOf('作业') >= 0) {
+        type = 'homework';
       }
       fields.title = fields.title || "";
       fields.content = fields.content || "";
