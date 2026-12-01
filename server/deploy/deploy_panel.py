@@ -827,19 +827,19 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="activity" class="section reveal">
     <div class="sec-head"><span class="sec-num">04</span><h2>活动</h2></div>
-    <p>「活动」汇总班级活动，卡片显示名称、时间、地点和发布人；活动时间选填；填写后才显示「待举办 / 已结束」，未填写不显示状态；列表按发布时间从新到旧排列。顶部搜索框可按名称、地点、内容或发布人过滤。</p>
+    <p>「活动」汇总班级活动，卡片显示名称、时间、地点、发布人和附件；活动时间选填；填写后才显示「待举办 / 已结束」，未填写不显示状态；列表按发布时间从新到旧排列。顶部搜索框可按名称、地点、内容或发布人过滤。</p>
     <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><b>查看详情</b><p>点击卡片查看完整活动说明、时间、地点和发布人。</p></div></div>
+      <div class="step"><span class="step-num">1</span><div><b>查看详情</b><p>点击卡片查看完整活动说明、时间、地点、发布人和附件；图片可直接预览。</p></div></div>
       <div class="step"><span class="step-num">2</span><div><b>发布与删除</b><p>班委或管理员在 <b>/upload/</b> 发布活动；可在列表或详情删除。</p></div></div>
     </div>
   </section>
 
   <section id="volunteer" class="section reveal">
     <div class="sec-head"><span class="sec-num">05</span><h2>志愿活动</h2></div>
-    <p>「志愿活动」用于发布志愿服务招募，显示开始与结束时间和详细内容；开始/结束时间选填；填写后才显示「招募中 / 已结束」，未填写不显示状态；列表按发布时间从新到旧排列。地点、名额、联系方式、报名链接等可写进详细内容。顶部搜索框可按名称、地点、组织、内容过滤。</p>
+    <p>「志愿活动」用于发布志愿服务招募，显示开始与结束时间、详细内容和附件；开始/结束时间选填；填写后才显示「招募中 / 已结束」，未填写不显示状态；列表按发布时间从新到旧排列。地点、名额、联系方式、报名链接等可写进详细内容。顶部搜索框可按名称、地点、组织、内容过滤。</p>
     <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><b>查看与报名</b><p>详情页可查看完整活动说明；正文中的网址会自动变成可点击链接。</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><b>发布</b><p>班委或管理员在 <b>/upload/</b> 的「发布志愿活动」表单填写活动名称、开始和结束时间、详细内容并发布。</p></div></div>
+      <div class="step"><span class="step-num">1</span><div><b>查看与报名</b><p>详情页可查看完整活动说明和附件；正文中的网址会自动变成可点击链接。</p></div></div>
+      <div class="step"><span class="step-num">2</span><div><b>发布</b><p>班委或管理员在 <b>/upload/</b> 的「发布志愿活动」表单填写活动名称、开始和结束时间、详细内容，可添加附件后发布。</p></div></div>
       <div class="step"><span class="step-num">3</span><div><b>删除</b><p>班委或管理员可在列表或详情删除，通知会同步清理。</p></div></div>
     </div>
   </section>
@@ -902,7 +902,7 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="attach" class="section reveal">
     <div class="sec-head"><span class="sec-num">10</span><h2>附件规则</h2></div>
-    <p>作业、学科作业和论坛帖最多 <b>5 个附件</b>，单个不超过 <b>20MB</b>。支持常见文档和图片。</p>
+    <p>作业、活动、志愿活动、通知、学科作业和论坛帖最多 <b>5 个附件</b>，单个不超过 <b>20MB</b>。支持常见文档和图片。</p>
     <p>附件上传后保存在服务器 <b>/uploads/</b>，通知和详情中可直接打开或下载；图片会直接显示为缩略图，点击查看原图。</p>
   </section>
 
@@ -1232,6 +1232,8 @@ UPLOAD_HTML = """<!doctype html>
         <input id="act-place" placeholder="如：教学楼 305">
         <label for="act-content">活动说明（选填）</label>
         <textarea id="act-content" placeholder="简述活动安排与注意事项…"></textarea>
+        <label for="act-files">附件（最多 5 个，单个 ≤20MB）</label>
+        <input id="act-files" type="file" multiple>
         <div class="form-actions"><button id="act-submit" class="primary">发布活动</button><button id="act-history" class="secondary" type="button">历史记录</button><button id="act-clear" class="secondary" type="button">清空</button></div>
         <div id="act-msg" class="msg"></div>
       </div>
@@ -1252,6 +1254,8 @@ UPLOAD_HTML = """<!doctype html>
         </div>
         <label for="vol-content">详细内容</label>
         <textarea id="vol-content" placeholder="填写服务内容、集合地点、组织单位、招募人数、联系方式、报名链接等…"></textarea>
+        <label for="vol-files">附件（最多 5 个，单个 ≤20MB）</label>
+        <input id="vol-files" type="file" multiple>
         <div class="form-actions"><button id="vol-submit" class="primary">发布志愿活动</button><button id="vol-history" class="secondary" type="button">历史记录</button><button id="vol-clear" class="secondary" type="button">清空</button></div>
         <div id="vol-msg" class="msg"></div>
       </div>
@@ -1329,8 +1333,8 @@ UPLOAD_HTML = """<!doctype html>
     historyFilter = '';
     [
       'hw-title', 'hw-desc', 'hw-deadline', 'hw-files',
-      'act-title', 'act-time', 'act-place', 'act-content',
-      'vol-title', 'vol-start', 'vol-end', 'vol-content',
+      'act-title', 'act-time', 'act-place', 'act-content', 'act-files',
+      'vol-title', 'vol-start', 'vol-end', 'vol-content', 'vol-files',
       'notice-title', 'notice-content', 'notice-files',
     ].forEach((id) => { const el = $(id); if (el) el.value = ''; });
     ['hw-msg', 'act-msg', 'vol-msg', 'notice-msg', 'subject-msg'].forEach((id) => setMsg(id, ''));
@@ -2381,6 +2385,7 @@ UPLOAD_HTML = """<!doctype html>
       markHistory(kind, record);
       setMsg('hw-msg', '已载入历史记录：发布将更新原记录，时间改为现在', false);
     } else if (kind === 'activity') {
+      $('act-files').value = '';
       $('act-title').value = record.title || '';
       $('act-time').value = toLocalInput(record.activityTime);
       $('act-place').value = record.place || '';
@@ -2388,6 +2393,7 @@ UPLOAD_HTML = """<!doctype html>
       markHistory(kind, record);
       setMsg('act-msg', '已载入历史记录：发布将更新原记录，时间改为现在', false);
     } else if (kind === 'volunteer') {
+      $('vol-files').value = '';
       $('vol-title').value = record.title || '';
       $('vol-start').value = toLocalInput(record.activityTime);
       $('vol-end').value = toLocalInput(record.endTime);
@@ -2438,13 +2444,13 @@ UPLOAD_HTML = """<!doctype html>
 
   function clearActivity() {
     clearHistoryFor('activity');
-    clearFields(['act-title', 'act-time', 'act-place', 'act-content']);
+    clearFields(['act-title', 'act-time', 'act-place', 'act-content', 'act-files']);
     setMsg('act-msg', '已清空');
   }
 
   function clearVolunteer() {
     clearHistoryFor('volunteer');
-    clearFields(['vol-title', 'vol-start', 'vol-end', 'vol-content']);
+    clearFields(['vol-title', 'vol-start', 'vol-end', 'vol-content', 'vol-files']);
     setMsg('vol-msg', '已清空');
   }
 
@@ -2504,12 +2510,15 @@ UPLOAD_HTML = """<!doctype html>
     const button = $('act-submit');
     button.disabled = true;
     try {
+      setMsg('act-msg', '正在上传附件…');
+      const attachments = await collectAttachments($('act-files'), 'activity', 'activity');
       setMsg('act-msg', '正在发布…');
       const payload = {
         title: title,
         activityTime: activityTime,
         place: $('act-place').value.trim() || '待定',
-        content: $('act-content').value.trim()
+        content: $('act-content').value.trim(),
+        attachments: attachments
       };
       if (historyContext && historyContext.kind === 'activity') {
         await publishAction('republish', { kind: 'activity', id: historyContext.id, data: payload }, 'act-msg');
@@ -2522,6 +2531,7 @@ UPLOAD_HTML = """<!doctype html>
       $('act-time').value = '';
       $('act-place').value = '';
       $('act-content').value = '';
+      $('act-files').value = '';
     } catch (err) {
       setMsg('act-msg', err.message || '发布失败', true);
     } finally {
@@ -2538,12 +2548,15 @@ UPLOAD_HTML = """<!doctype html>
     const button = $('vol-submit');
     button.disabled = true;
     try {
+      setMsg('vol-msg', '正在上传附件…');
+      const attachments = await collectAttachments($('vol-files'), 'volunteer', 'volunteer');
       setMsg('vol-msg', '正在发布…');
       const payload = {
         title: title,
         activityTime: activityTime,
         endTime: endTime,
-        content: $('vol-content').value.trim()
+        content: $('vol-content').value.trim(),
+        attachments: attachments
       };
       if (historyContext && historyContext.kind === 'volunteer') {
         await publishAction('republish', { kind: 'volunteer', id: historyContext.id, data: payload }, 'vol-msg');
@@ -2552,7 +2565,7 @@ UPLOAD_HTML = """<!doctype html>
       }
       resetHistory('volunteer');
       setMsg('vol-msg', '志愿活动已发布');
-      ['vol-title', 'vol-start', 'vol-end', 'vol-content'].forEach((id) => { $(id).value = ''; });
+      ['vol-title', 'vol-start', 'vol-end', 'vol-content', 'vol-files'].forEach((id) => { $(id).value = ''; });
     } catch (err) {
       setMsg('vol-msg', err.message || '发布失败', true);
     } finally {

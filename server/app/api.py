@@ -701,24 +701,24 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             record = get_doc_or_none("activities", record_id)
             if not record:
                 return {"ok": False, "msg": "活动不存在"}
-            updated = store.update(
-                "activities",
-                record.get("_id"),
-                {
-                    "title": _trim(payload.get("title")) or record.get("title"),
-                    "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
-                    "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
-                    "activityTime": _int(payload.get("activityTime")),
-                    "createTime": now,
-                    "updateTime": now,
-                },
-            )
+            fields = {
+                "title": _trim(payload.get("title")) or record.get("title"),
+                "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
+                "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
+                "activityTime": _int(payload.get("activityTime")),
+                "createTime": now,
+                "updateTime": now,
+            }
+            if "attachments" in payload:
+                fields["attachments"] = normalize_attachments(payload.get("attachments"))
+            updated = store.update("activities", record.get("_id"), fields)
             robot.notify_activity(
                 title=updated.get("title"),
                 place=updated.get("place"),
                 activity_time=updated.get("activityTime"),
                 content=updated.get("content"),
                 creator_name=user.get("nickname"),
+                attachments=updated.get("attachments"),
             )
             return {"ok": True, "id": updated.get("_id")}
         if kind == "volunteer":
@@ -731,19 +731,18 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             end = _int(payload.get("endTime"))
             if start and end and end < start:
                 return {"ok": False, "msg": "结束时间不能早于开始时间"}
-            updated = store.update(
-                "activities",
-                record.get("_id"),
-                {
-                    "title": _trim(payload.get("title")) or record.get("title"),
-                    "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
-                    "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
-                    "activityTime": start,
-                    "endTime": end,
-                    "createTime": now,
-                    "updateTime": now,
-                },
-            )
+            fields = {
+                "title": _trim(payload.get("title")) or record.get("title"),
+                "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
+                "content": _trim(payload.get("content")) if "content" in payload else record.get("content"),
+                "activityTime": start,
+                "endTime": end,
+                "createTime": now,
+                "updateTime": now,
+            }
+            if "attachments" in payload:
+                fields["attachments"] = normalize_attachments(payload.get("attachments"))
+            updated = store.update("activities", record.get("_id"), fields)
             robot.notify_volunteer(
                 title=updated.get("title"),
                 place=updated.get("place"),
@@ -755,6 +754,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 organizer=updated.get("organizer"),
                 contact=updated.get("contact"),
                 signup_url=updated.get("signupUrl"),
+                attachments=updated.get("attachments"),
             )
             return {"ok": True, "id": updated.get("_id")}
         if kind == "notice":
@@ -842,6 +842,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 "place": data.get("place") or "待定",
                 "content": data.get("content") or "",
                 "activityTime": _int(data.get("activityTime")),  # 时间戳(ms)
+                "attachments": normalize_attachments(data.get("attachments")),
                 "creatorOpenid": openid,
                 "creatorName": user.get("nickname"),
                 "createTime": _now_ms(),
@@ -853,6 +854,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             activity_time=activity.get("activityTime"),
             content=activity.get("content"),
             creator_name=activity.get("creatorName"),
+            attachments=activity.get("attachments"),
         )
         return {"ok": True, "id": activity["_id"]}
 
@@ -882,6 +884,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 "organizer": _trim(data.get("organizer")),
                 "contact": _trim(data.get("contact")),
                 "signupUrl": signup,
+                "attachments": normalize_attachments(data.get("attachments")),
                 "creatorOpenid": openid,
                 "creatorName": user.get("nickname"),
                 "createTime": _now_ms(),
@@ -898,6 +901,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             organizer=volunteer.get("organizer"),
             contact=volunteer.get("contact"),
             signup_url=volunteer.get("signupUrl"),
+            attachments=volunteer.get("attachments"),
         )
         return {"ok": True, "id": volunteer["_id"]}
 
@@ -935,6 +939,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             return {"ok": False, "msg": "活动不存在或已被删除"}
         store.remove("activities", activity.get("_id"))
         store.remove_where("notifications", lambda n: n.get("activityId") == activity.get("_id"))
+        await remove_files([activity])
         return {"ok": True}
 
     # ===== 交流栏目：所有人可自由发帖、回复（可带文件 / 照片） =====

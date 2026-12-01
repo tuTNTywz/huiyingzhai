@@ -669,6 +669,7 @@
         '<div class="row" style="justify-content:space-between"><b>' + esc(item.title) + "</b>" + status + "</div>" +
         '<div class="meta"><span>🕒 ' + esc(fmt(time) || "待定") + "</span><span>📍 " + esc(item.place || "待定") + "</span></div>" +
         '<div class="meta"><span>发布人：' + esc(item.creatorName || "") + "</span></div>" +
+        attachmentsHtml(item.attachments) +
         (isCommittee() ? '<div class="row" style="margin-top:8px"><button class="btn danger small" data-act="delete-activity" data-id="' + esc(item._id) + '">删除活动</button></div>' : "") +
         "</article>";
     }).join("");
@@ -687,6 +688,9 @@
       "<div>地点</div><div>" + esc(item.place || "待定") + "</div>" +
       "<div>发布人</div><div>" + esc(item.creatorName || "") + "</div></div>" +
       '<div class="desc">' + linkify(item.content || "（暂无详细说明）") + "</div>" +
+      (Array.isArray(item.attachments) && item.attachments.length
+        ? '<div class="section-head" style="margin-top:18px">附件列表</div>' + attachmentsHtml(item.attachments)
+        : "") +
       (isCommittee() ? '<div class="row" style="margin-top:18px"><button class="btn danger small" data-act="delete-activity" data-id="' + esc(item._id) + '">删除活动</button></div>' : "") +
       "</article>";
   }
@@ -709,6 +713,7 @@
         (place && place !== "待定" ? "<span>📍 " + esc(place) + "</span>" : "") +
         (item.quota ? "<span>👥 名额：" + esc(item.quota) + "</span>" : "") + "</div>" +
         (item.organizer ? '<div class="meta"><span>组织：' + esc(item.organizer) + "</span></div>" : "") +
+        attachmentsHtml(item.attachments) +
         (isCommittee() ? '<div class="row" style="margin-top:8px"><button class="btn danger small" data-act="delete-volunteer" data-id="' + esc(item._id) + '">删除志愿活动</button></div>' : "") +
         "</article>";
     }).join("");
@@ -735,6 +740,9 @@
       (item.contact ? "<div>联系</div><div>" + esc(item.contact) + "</div>" : "") +
       "<div>发布人</div><div>" + esc(item.creatorName || "") + "</div></div>" +
       '<div class="desc">' + linkify(item.content || "（暂无详细说明）") + "</div>" +
+      (Array.isArray(item.attachments) && item.attachments.length
+        ? '<div class="section-head" style="margin-top:18px">附件列表</div>' + attachmentsHtml(item.attachments)
+        : "") +
       '<div class="row" style="margin-top:16px">' +
       (signup ? '<a class="btn primary small" href="' + esc(signup) + '" target="_blank" rel="noopener">报名链接</a>' : "") +
       (isCommittee() ? '<button class="btn danger small" data-act="delete-volunteer" data-id="' + esc(item._id) + '">删除志愿活动</button>' : "") +

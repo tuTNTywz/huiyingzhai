@@ -295,7 +295,8 @@ def notify_homework(
 
 
 def notify_activity(
-    *, title: Any, place: Any, activity_time: Any, content: Any, creator_name: Any
+    *, title: Any, place: Any, activity_time: Any, content: Any, creator_name: Any,
+    attachments: Any = None
 ) -> None:
     lines = [
         "> 时间：%s" % (_fmt_time(activity_time) or "待定"),
@@ -304,10 +305,11 @@ def notify_activity(
     ]
     if content:
         lines.append("> 说明：%s" % _clip_block(content, 1200))
+    lines.extend(_attachment_lines(attachments))
     link = _web_link()
     if link:
         lines.append(link)
-    _send_later(_headline("班级活动", title), lines)
+    _send_later(_headline("班级活动", title), lines, attachments)
 
 
 def notify_notice(
@@ -335,6 +337,7 @@ def notify_volunteer(
     organizer: Any = "",
     contact: Any = "",
     signup_url: Any = "",
+    attachments: Any = None,
 ) -> None:
     start_text = _fmt_time(activity_time) or "待定"
     end_text = _fmt_time(end_time)
@@ -354,10 +357,11 @@ def notify_volunteer(
         lines.append("> 说明：%s" % _clip_block(content, 1200))
     if signup_url:
         lines.append("> 报名：[点击报名](%s)" % signup_url)
+    lines.extend(_attachment_lines(attachments))
     link = _web_link()
     if link:
         lines.append(link)
-    _send_later(_headline("志愿活动", title), lines)
+    _send_later(_headline("志愿活动", title), lines, attachments)
 
 
 def notify_subject_batch(*, subjects: Any, creator_name: Any) -> None:
