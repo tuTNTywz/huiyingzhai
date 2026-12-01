@@ -243,6 +243,11 @@
       '" data-act="toggle-homework" data-id="' + esc(id) + '" data-done="' + (done ? "1" : "0") + '">' +
       (done ? "✓ 已完成" : "未完成") + "</button>";
   }
+  function taskToggle(id, done) {
+    return '<button class="btn small ' + (done ? "done" : "secondary") +
+      '" data-act="toggle-subject-task" data-id="' + esc(id) + '" data-done="' + (done ? "1" : "0") + '">' +
+      (done ? "✓ 已完成" : "未完成") + "</button>";
+  }
   function isCommittee() {
     const r = state.identity && state.identity.role;
     return r === "committee" || r === "admin";
@@ -623,10 +628,11 @@
         attachmentsHtml(task.attachments) +
         '<div class="meta"><span>发布：' + esc(task.creatorName || "") + " · " + esc(fmt(task.createTime)) + "</span>" +
         (deadline ? "<span>截止：" + esc(fmt(deadline)) + "</span>" : "") + "</div>" +
+        '<div class="row" style="margin-top:8px">' + taskToggle(task._id, !!task.done) +
         (isAdmin() || reps().indexOf(key) >= 0
-          ? '<div class="row" style="margin-top:8px"><button class="btn danger small" data-act="delete-subject-task" data-id="' + esc(task._id) + '" data-key="' + esc(key) + '">删除任务</button></div>'
+          ? '<button class="btn danger small" data-act="delete-subject-task" data-id="' + esc(task._id) + '" data-key="' + esc(key) + '">删除任务</button>'
           : "") +
-        "</article>";
+        "</div></article>";
     }).join("");
     $("view").innerHTML =
       backButton("返回作业", "tab-homework") +
@@ -904,6 +910,22 @@
       button.disabled = false;
     }
   }
+  async function toggleSubjectTask(button) {
+    const next = button.dataset.done !== "1";
+    button.disabled = true;
+    try {
+      const res = await action("setSubjectTaskStatus", { id: button.dataset.id, done: next });
+      const done = !!res.done;
+      button.dataset.done = done ? "1" : "0";
+      button.classList.toggle("done", done);
+      button.classList.toggle("secondary", !done);
+      button.textContent = done ? "✓ 已完成" : "未完成";
+    } catch (e) {
+      alert(e.message || "更新失败");
+    } finally {
+      button.disabled = false;
+    }
+  }
   async function deleteHomework(id) {
     if (!confirm("确定删除该作业及其附件吗？删除后无法恢复。")) return;
     try {
@@ -959,6 +981,7 @@
     else if (act === "volunteer") run(viewVolunteerDetail(el.dataset.id));
     else if (act === "post") run(viewPost(el.dataset.id));
     else if (act === "toggle-homework") toggleHomework(el);
+    else if (act === "toggle-subject-task") toggleSubjectTask(el);
     else if (act === "delete-homework") run(deleteHomework(el.dataset.id));
     else if (act === "delete-activity") run(deleteActivity(el.dataset.id, "activity"));
     else if (act === "delete-notice") run(deleteNotice(el.dataset.id));

@@ -820,7 +820,7 @@ MANUAL_HTML = """<!doctype html>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><b>看内容</b><p>卡片显示标题、说明、布置人、截止时间和附件数量；截止时间可能为空。</p></div></div>
       <div class="step"><span class="step-num">2</span><div><b>看详情</b><p>点击作业查看完整说明和附件；图片会直接显示缩略图，点击可查看大图；文档可下载。</p></div></div>
-      <div class="step"><span class="step-num">3</span><div><b>标记完成</b><p>每份作业旁有「未完成 / 已完成」按钮，点击即可切换；完成状态只记录在自己的账号下。</p></div></div>
+      <div class="step"><span class="step-num">3</span><div><b>标记完成</b><p>班级作业和学科作业旁都有「未完成 / 已完成」按钮，点击即可切换；完成状态只记录在自己的账号下，不影响其他同学。</p></div></div>
       <div class="step"><span class="step-num">4</span><div><b>删除</b><p>学习委员和管理员可在列表或详情看到「删除作业」按钮，删除会同时清理附件和通知。</p></div></div>
     </div>
   </section>
@@ -3034,7 +3034,7 @@ class Handler(BaseHTTPRequestHandler):
             "publishHomework", "publishActivity", "publishSubjectTask",
             "publishNotice", "deleteNotice",
             "deleteHomework", "deleteActivity", "deleteSubjectTask",
-            "republish", "setHomeworkStatus", "changePassword",
+            "republish", "setHomeworkStatus", "setSubjectTaskStatus", "changePassword",
         }
         if action not in allowed:
             self._send(400, json.dumps({"ok": False, "message": "不支持的操作"}, ensure_ascii=False))

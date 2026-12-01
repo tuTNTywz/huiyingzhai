@@ -171,6 +171,17 @@ def homework_done(openid: Any, homework_id: Any) -> bool:
     return bool(doc and doc.get("done"))
 
 
+def subject_task_done(openid: Any, task_id: Any) -> bool:
+    if not openid or not task_id:
+        return False
+    doc = store.find_one(
+        "subject_task_status",
+        lambda s: s.get("taskId") == str(task_id)
+        and s.get("openid") == openid,
+    )
+    return bool(doc and doc.get("done"))
+
+
 # 未注册用户仍可浏览读接口，写操作一律拦截
 WRITE_ACTIONS = {
     "changePassword",
@@ -179,6 +190,7 @@ WRITE_ACTIONS = {
     "publishHomework",
     "deleteHomework",
     "setHomeworkStatus",
+    "setSubjectTaskStatus",
     "publishActivity",
     "publishVolunteer",
     "deleteActivity",
@@ -416,6 +428,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             direction="desc",
             limit=50,
         )
+        for row in rows:
+            row["done"] = subject_task_done(openid, row.get("_id"))
         return {"ok": True, "list": rows}
 
     if action == "deleteSubjectTask":
@@ -434,8 +448,11 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             if isinstance(item, dict)
         ]
         store.remove("subject_tasks", task.get("_id"))
-        # 同步移除该任务产生的站内通知
+        # 同步移除该任务产生的站内通知和完成状态
         store.remove_where("notifications", lambda n: n.get("taskId") == task.get("_id"))
+        store.remove_where(
+            "subject_task_status", lambda s: s.get("taskId") == task.get("_id")
+        )
         # 只清理不再被其他记录引用的附件（批量发布可能共享附件）
         await remove_unused_files(file_ids)
         return {"ok": True}
@@ -511,6 +528,37 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 "homework_status",
                 {
                     "homeworkId": homework.get("_id"),
+                    "openid": openid,
+                    "done": done,
+                    "updateTime": _now_ms(),
+                },
+            )
+        return {"ok": True, "done": done}
+
+    # 每位同学自行切换某份学科作业的「已完成 / 未完成」，只影响本人
+    if action == "setSubjectTaskStatus":
+        task = get_doc_or_none("subject_tasks", data.get("id"))
+        if not task:
+            return {"ok": False, "msg": "学科作业不存在或已被删除"}
+        if not openid:
+            return {"ok": False, "msg": "请先登录"}
+        done = bool(data.get("done"))
+        existing = store.find_one(
+            "subject_task_status",
+            lambda s: s.get("taskId") == task.get("_id")
+            and s.get("openid") == openid,
+        )
+        if existing:
+            store.update(
+                "subject_task_status",
+                existing.get("_id"),
+                {"done": done, "updateTime": _now_ms()},
+            )
+        else:
+            store.insert(
+                "subject_task_status",
+                {
+                    "taskId": task.get("_id"),
                     "openid": openid,
                     "done": done,
                     "updateTime": _now_ms(),
