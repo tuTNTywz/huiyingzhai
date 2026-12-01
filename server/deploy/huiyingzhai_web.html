@@ -249,6 +249,7 @@
   }
   function isAdmin() { return !!state.identity && state.identity.role === "admin"; }
   function isStudy() { return isAdmin() || (!!state.identity && state.identity.position === "学习委员"); }
+  function canPublishHomework() { return isStudy() || reps().length > 0; }
   function reps() { return state.identity && Array.isArray(state.identity.repSubjects) ? state.identity.repSubjects : []; }
   function canUpload() { return isCommittee() || reps().length > 0; }
   function roleText() {
@@ -599,7 +600,7 @@
     $("view").innerHTML =
       '<div class="section-head">学科板块</div><div class="subjects">' + subjects + "</div>" +
       searchBar("homework", "搜索作业标题、说明、布置人…") +
-      '<div class="section-head">班级作业 ' + (isStudy() ? publishLink("发布作业", "homework-card") : "") + "</div>" +
+      '<div class="section-head">班级作业 ' + (canPublishHomework() ? publishLink("发布作业", "homework-card") : "") + "</div>" +
       (hw || empty("暂无班级作业")) + searchEmpty();
   }
 

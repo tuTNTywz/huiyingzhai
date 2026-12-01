@@ -806,8 +806,8 @@ MANUAL_HTML = """<!doctype html>
     <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
     <div class="roles">
       <div class="role"><h3>普通同学</h3><p>查看作业、活动、志愿活动，参与交流，接收通知。</p></div>
-      <div class="role"><h3>班委</h3><p>发布活动、志愿活动；学习委员还可发布作业；可删除对应内容。</p></div>
-      <div class="role"><h3>课代表 / 管理员</h3><p>课代表发布本人负责科目的任务；管理员拥有全部权限。</p></div>
+      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员和各科课代表可发布班级作业；课代表还可发布本人负责科目的任务。</p></div>
+      <div class="role"><h3>管理员</h3><p>管理员拥有全部权限。</p></div>
     </div>
     <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
     <div class="tip">登录状态保存在浏览器 Cookie 中，有效期约 30 天；密码在「我的」→「修改密码」中更换，退出也在「我的」页面。</div>
@@ -885,7 +885,7 @@ MANUAL_HTML = """<!doctype html>
         <tr><td>管理员</td><td>作业、活动、志愿活动、通知、全部学科任务</td></tr>
         <tr><td>学习委员</td><td>作业、活动、志愿活动、通知、本人负责科目的任务</td></tr>
         <tr><td>其他班委</td><td>活动、志愿活动、通知、本人负责科目的任务</td></tr>
-        <tr><td>课代表</td><td>本人负责科目的任务</td></tr>
+        <tr><td>课代表</td><td>班级作业、本人负责科目的任务</td></tr>
         <tr><td>普通同学</td><td>不可发布，只能浏览和交流</td></tr>
       </tbody>
     </table>
@@ -1996,8 +1996,9 @@ UPLOAD_HTML = """<!doctype html>
     const committee = identity.role === 'committee' || admin;
     const study = admin || identity.position === '学习委员';
     const reps = repSubjects();
+    const canHomework = study || reps.length > 0;
     const canSub = admin || reps.length > 0;
-    $('homework-card').classList.toggle('hidden', !study);
+    $('homework-card').classList.toggle('hidden', !canHomework);
     $('activity-card').classList.toggle('hidden', !committee);
     $('volunteer-card').classList.toggle('hidden', !committee);
     $('notice-card').classList.toggle('hidden', !committee);
@@ -3051,8 +3052,8 @@ class Handler(BaseHTTPRequestHandler):
         role = identity.get("role")
         position = identity.get("position")
         reps = identity.get("repSubjects") if isinstance(identity.get("repSubjects"), list) else []
-        if action == "publishHomework" and not (role == "admin" or position == "学习委员"):
-            self._send(403, json.dumps({"ok": False, "message": "仅学习委员或管理员可发布作业"}, ensure_ascii=False))
+        if action == "publishHomework" and not (role == "admin" or position == "学习委员" or reps):
+            self._send(403, json.dumps({"ok": False, "message": "仅学习委员、课代表或管理员可发布作业"}, ensure_ascii=False))
             return
         if action == "publishActivity" and role not in ("committee", "admin"):
             self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可发布活动"}, ensure_ascii=False))
@@ -3068,8 +3069,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if action == "republish":
             kind = str(payload["data"].get("kind") or "")
-            if kind == "homework" and not (role == "admin" or position == "学习委员"):
-                self._send(403, json.dumps({"ok": False, "message": "仅学习委员或管理员可更新作业"}, ensure_ascii=False))
+            if kind == "homework" and not (role == "admin" or position == "学习委员" or reps):
+                self._send(403, json.dumps({"ok": False, "message": "仅学习委员、课代表或管理员可更新作业"}, ensure_ascii=False))
                 return
             if kind in ("activity", "volunteer", "notice") and role not in ("committee", "admin"):
                 self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可更新"}, ensure_ascii=False))

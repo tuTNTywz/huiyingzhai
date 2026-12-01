@@ -64,6 +64,21 @@ def is_study(user: dict) -> bool:
     return user.get("role") == "admin" or user.get("position") == "学习委员"
 
 
+def is_rep(user: dict) -> bool:
+    student_id = str(user.get("studentId") or "")
+    if not student_id:
+        return False
+    roster = store.find_one("roster", lambda r: r.get("studentId") == student_id)
+    reps = roster.get("repSubjects") if isinstance(roster, dict) else []
+    if not isinstance(reps, list):
+        return False
+    return any(str(key) in SUBJECT_KEYS for key in reps)
+
+
+def can_publish_homework(user: dict) -> bool:
+    return is_study(user) or is_rep(user)
+
+
 # 判断是否某科目课代表：名单 roster 集合中该学号的 repSubjects 包含该科目
 def is_rep_of(student_id: Any, subject_key: Any) -> bool:
     if not student_id or not subject_key:
@@ -441,8 +456,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
 
     # ===== 班级作业 =====
     if action == "publishHomework":
-        if not is_study(user):
-            return {"ok": False, "msg": "仅学习委员或管理员可发布作业"}
+        if not can_publish_homework(user):
+            return {"ok": False, "msg": "仅学习委员、课代表或管理员可发布作业"}
         if not data.get("title"):
             return {"ok": False, "msg": "请填写作业标题"}
 
@@ -623,8 +638,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         payload = data.get("data") if isinstance(data.get("data"), dict) else {}
         now = _now_ms()
         if kind == "homework":
-            if not is_study(user):
-                return {"ok": False, "msg": "仅学习委员或管理员可更新作业"}
+            if not can_publish_homework(user):
+                return {"ok": False, "msg": "仅学习委员、课代表或管理员可更新作业"}
             record = get_doc_or_none("homeworks", record_id)
             if not record:
                 return {"ok": False, "msg": "作业不存在"}
