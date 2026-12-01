@@ -797,7 +797,7 @@ MANUAL_HTML = """<!doctype html>
       <div class="step"><span class="step-num">4</span><div><b>开始使用</b><p>顶部切换作业、活动、志愿活动、交流、通知和我的；手机和电脑浏览器都可以。</p></div></div>
     </div>
     <div class="tip">学号必须与班级名单一致；姓名或密码不匹配会被拒绝登录。初始密码为 263，请登录后在「我的」中及时修改。</div>
-    <div class="tip">作业、活动、志愿活动、交流、通知和学科任务列表顶部都有关键词搜索框，输入标题、正文或发布人即可即时过滤。</div>
+    <div class="tip">作业、活动、志愿活动、交流、通知和学科作业列表顶部都有关键词搜索框，输入标题、正文或发布人即可即时过滤。</div>
     <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问。助手面板里可直接选择模型、填写自己的 API Key；它与发布页 AI 填充共用同一套加密存储。</div>
   </section>
 
@@ -806,7 +806,7 @@ MANUAL_HTML = """<!doctype html>
     <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
     <div class="roles">
       <div class="role"><h3>普通同学</h3><p>查看作业、活动、志愿活动，参与交流，接收通知。</p></div>
-      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员和各科课代表可发布班级作业；课代表还可发布本人负责科目的任务。</p></div>
+      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员发布班级作业；各科课代表发布并删除本人负责科目的学科作业。</p></div>
       <div class="role"><h3>管理员</h3><p>管理员拥有全部权限。</p></div>
     </div>
     <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
@@ -882,15 +882,15 @@ MANUAL_HTML = """<!doctype html>
     <table>
       <thead><tr><th>身份 / 职务</th><th>可发布</th></tr></thead>
       <tbody>
-        <tr><td>管理员</td><td>作业、活动、志愿活动、通知、全部学科任务</td></tr>
+        <tr><td>管理员</td><td>作业、活动、志愿活动、通知、全部学科作业</td></tr>
         <tr><td>学习委员</td><td>作业、活动、志愿活动、通知、本人负责科目的任务</td></tr>
         <tr><td>其他班委</td><td>活动、志愿活动、通知、本人负责科目的任务</td></tr>
-        <tr><td>课代表</td><td>班级作业、本人负责科目的任务</td></tr>
+        <tr><td>课代表</td><td>本人负责科目的学科作业</td></tr>
         <tr><td>普通同学</td><td>不可发布，只能浏览和交流</td></tr>
       </tbody>
     </table>
     <div class="tip">发布后网页版立即显示，并按配置推送微信/QQ 机器人通知。作业截止时间、活动时间和志愿活动时间均为选填；列表以发布时间排序。</div>
-    <div class="tip">学科发布按科目完全摊开：每个学科都有自己的标题、内容、截止时间、附件和「发布通知 / 批量发布 / 历史记录」按钮，网页学科板块的发布入口会直接跳到对应科目表单。</div>
+    <div class="tip">学科发布按科目完全摊开：每个学科都有自己的标题、内容、截止时间、附件和「发布作业 / 批量发布 / 历史记录」按钮，网页学科板块的发布入口会直接跳到对应科目表单。</div>
     <div class="tip">「批量发布」仅用于学科作业：直接扫描所有学科表单，把已经填写标题的学科一起发送；多个学科同时发布时标题统一为「学科作业」，在网页各学科板块分别显示。</div>
     <div class="tip">批量发布会同时发送一条汇总的微信/QQ 机器人通知（列出本次涉及的学科），避免每科各发一条造成刷屏。</div>
     <div class="tip">每个发布表单都有「历史记录」：选择一条旧记录填充后发布，会更新原记录并把时间改为现在，不会新建重复记录；更新发布同样会发送微信/QQ 机器人通知。</div>
@@ -902,7 +902,7 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="attach" class="section reveal">
     <div class="sec-head"><span class="sec-num">10</span><h2>附件规则</h2></div>
-    <p>作业、学科任务和论坛帖最多 <b>5 个附件</b>，单个不超过 <b>20MB</b>。支持常见文档和图片。</p>
+    <p>作业、学科作业和论坛帖最多 <b>5 个附件</b>，单个不超过 <b>20MB</b>。支持常见文档和图片。</p>
     <p>附件上传后保存在服务器 <b>/uploads/</b>，通知和详情中可直接打开或下载；图片会直接显示为缩略图，点击查看原图。</p>
   </section>
 
@@ -1151,7 +1151,7 @@ UPLOAD_HTML = """<!doctype html>
 <button id="paste-fab" class="paste-fab hidden" type="button">📋 智能填充</button>
 <aside id="paste-panel" class="paste-panel hidden" aria-label="粘贴内容自动填充">
   <div class="paste-head"><b>粘贴内容自动填充</b><button id="paste-close" type="button" aria-label="关闭">×</button></div>
-  <div class="paste-hint">把作业 / 活动 / 志愿活动 / 通知 / 学科任务的文字粘贴进来，自动识别并填到对应发布窗口。</div>
+  <div class="paste-hint">把作业 / 活动 / 志愿活动 / 通知 / 学科作业的文字粘贴进来，自动识别并填到对应发布窗口。</div>
   <div class="paste-mode-row">
     <span id="paste-mode-label" class="paste-hint">当前：普通填充</span>
     <button id="paste-mode" class="secondary small" type="button">切换到 AI 填充</button>
@@ -1175,7 +1175,7 @@ UPLOAD_HTML = """<!doctype html>
 </aside>
 <main>
   <h1>汇英斋数据上传</h1>
-  <div class="sub">在这里发布作业、活动、志愿活动和学科任务；身份与权限按班级名单确定。</div>
+  <div class="sub">在这里发布作业、活动、志愿活动和学科作业；身份与权限按班级名单确定。</div>
 
   <section id="login" class="card hidden">
     <h2>用班级身份登录</h2>
@@ -1333,7 +1333,7 @@ UPLOAD_HTML = """<!doctype html>
     document.querySelectorAll('.subject-form').forEach((card) => {
       card.querySelectorAll('.sf-title, .sf-content, .sf-deadline, .sf-files').forEach((el) => { el.value = ''; });
       const msg = card.querySelector('.sf-msg'); if (msg) msg.textContent = '';
-      const pub = card.querySelector('[data-subject-publish]'); if (pub) pub.textContent = '发布通知';
+      const pub = card.querySelector('[data-subject-publish]'); if (pub) pub.textContent = '发布作业';
       const hist = card.querySelector('[data-subject-history]'); if (hist) hist.textContent = '历史记录';
     });
     $('history-modal').classList.add('hidden');
@@ -1399,7 +1399,7 @@ UPLOAD_HTML = """<!doctype html>
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  const PASTE_TYPE_NAMES = { homework: "作业", activity: "活动", volunteer: "志愿活动", notice: "通知", subject: "学科任务" };
+  const PASTE_TYPE_NAMES = { homework: "作业", activity: "活动", volunteer: "志愿活动", notice: "通知", subject: "学科作业" };
   const PASTE_MSG_IDS = { homework: "hw-msg", activity: "act-msg", volunteer: "vol-msg", notice: "notice-msg", subject: "subject-msg" };
 
   function normalizePasteKey(raw) {
@@ -1448,17 +1448,17 @@ UPLOAD_HTML = """<!doctype html>
   function detectPasteType(text) {
     const raw = String(text || "").trim();
     if (!raw) return "";
-    const labels = { "作业": "homework", "活动": "activity", "志愿活动": "volunteer", "通知": "notice", "学科任务": "subject" };
-    const explicit = raw.match(/(?:类型|类别|发布类型)\s*[:：]\s*(作业|活动|志愿活动|通知|学科任务)/);
+    const labels = { "作业": "homework", "活动": "activity", "志愿活动": "volunteer", "通知": "notice", "学科任务": "subject", "学科作业": "subject" };
+    const explicit = raw.match(/(?:类型|类别|发布类型)\s*[:：]\s*(作业|活动|志愿活动|通知|学科任务|学科作业)/);
     if (explicit) return labels[explicit[1]];
-    const prefix = raw.match(/^(作业|活动|志愿活动|通知|学科任务)\s*[:：]/);
+    const prefix = raw.match(/^(作业|活动|志愿活动|通知|学科任务|学科作业)\s*[:：]/);
     if (prefix) return labels[prefix[1]];
     const scores = { homework: 0, activity: 0, volunteer: 0, notice: 0, subject: 0 };
     if (raw.indexOf("志愿") >= 0) scores.volunteer += 5;
     if (raw.indexOf("作业") >= 0) scores.homework += 3;
     if (raw.indexOf("活动") >= 0) scores.activity += 3;
     if (raw.indexOf("通知") >= 0 || raw.indexOf("公告") >= 0) scores.notice += 3;
-    if (raw.indexOf("学科任务") >= 0 || raw.indexOf("课代表") >= 0) scores.subject += 4;
+    if (raw.indexOf("学科任务") >= 0 || raw.indexOf("学科作业") >= 0 || raw.indexOf("课代表") >= 0) scores.subject += 4;
     (subjects || []).forEach((item) => {
       if (item.name && raw.indexOf(item.name) >= 0) scores.subject += 4;
     });
@@ -1473,12 +1473,12 @@ UPLOAD_HTML = """<!doctype html>
 
   function pasteTitle(fields) {
     let title = fields.title || (fields.raw && fields.raw[0]) || "";
-    return title.replace(/^(作业|活动|志愿活动|通知|学科任务)\s*[:：]\s*/, "").trim();
+    return title.replace(/^(作业|活动|志愿活动|通知|学科任务|学科作业)\s*[:：]\s*/, "").trim();
   }
 
   function pasteContent(fields) {
     if (fields.content) return fields.content;
-    const raw = (fields.raw || []).filter((line) => !/^(作业|活动|志愿活动|通知|学科任务)\s*[:：]?\s*$/.test(line));
+    const raw = (fields.raw || []).filter((line) => !/^(作业|活动|志愿活动|通知|学科任务|学科作业)\s*[:：]?\s*$/.test(line));
     if (!fields.title && raw.length) raw.shift();
     return raw.join("\\n").trim();
   }
@@ -1607,7 +1607,7 @@ UPLOAD_HTML = """<!doctype html>
     const text = $("paste-input").value;
     const type = detectPasteType(text);
     $("paste-detect").textContent = text.trim()
-      ? (type ? "识别为：" + PASTE_TYPE_NAMES[type] : "未识别类型，请加入「作业 / 活动 / 志愿活动 / 通知 / 学科任务」")
+      ? (type ? "识别为：" + PASTE_TYPE_NAMES[type] : "未识别类型，请加入「作业 / 活动 / 志愿活动 / 通知 / 学科作业」")
       : "等待粘贴…";
   }
 
@@ -1996,9 +1996,8 @@ UPLOAD_HTML = """<!doctype html>
     const committee = identity.role === 'committee' || admin;
     const study = admin || identity.position === '学习委员';
     const reps = repSubjects();
-    const canHomework = study || reps.length > 0;
     const canSub = admin || reps.length > 0;
-    $('homework-card').classList.toggle('hidden', !canHomework);
+    $('homework-card').classList.toggle('hidden', !study);
     $('activity-card').classList.toggle('hidden', !committee);
     $('volunteer-card').classList.toggle('hidden', !committee);
     $('notice-card').classList.toggle('hidden', !committee);
@@ -2143,7 +2142,7 @@ UPLOAD_HTML = """<!doctype html>
     container.innerHTML = subjectOptions.map((item) =>
       '<section class="subject-form" id="subject-' + esc(item.key) + '" data-subject="' + esc(item.key) + '">' +
       '<div class="subject-form-head"><b>' + esc(item.name) + '</b><div class="subject-form-actions">' +
-      '<button class="primary small" type="button" data-subject-publish>发布通知</button>' +
+      '<button class="primary small" type="button" data-subject-publish>发布作业</button>' +
       '<button class="secondary small" type="button" data-subject-batch>批量发布</button>' +
       '<button class="secondary small" type="button" data-subject-history>历史记录</button>' +
       '</div></div>' +
@@ -2185,7 +2184,7 @@ UPLOAD_HTML = """<!doctype html>
       card.querySelector('.sf-content').value = '';
       card.querySelector('.sf-deadline').value = '';
       card.querySelector('.sf-files').value = '';
-      card.querySelector('.sf-msg').textContent = '学科通知已发布';
+      card.querySelector('.sf-msg').textContent = '学科作业已发布';
     } catch (err) {
       setMsg('subject-msg', err.message || '发布失败', true);
     } finally {
@@ -2227,7 +2226,7 @@ UPLOAD_HTML = """<!doctype html>
       });
       setMsg('subject-msg', '已批量发布 ' + (result.count || complete.length) + ' 个学科');
       if (historyContext && historyContext.kind === 'subject') historyContext = null;
-      document.querySelectorAll('.subject-form [data-subject-publish]').forEach((btn) => { btn.textContent = '发布通知'; });
+      document.querySelectorAll('.subject-form [data-subject-publish]').forEach((btn) => { btn.textContent = '发布作业'; });
     } catch (err) {
       setMsg('subject-msg', err.message || '批量发布失败', true);
     } finally {
@@ -2237,7 +2236,7 @@ UPLOAD_HTML = """<!doctype html>
   }
 
   function openHistory(kind, subjectFilter) {
-    const labels = { homework: '作业历史记录', activity: '活动历史记录', volunteer: '志愿活动历史记录', notice: '通知历史记录', subject: '学科任务历史记录' };
+    const labels = { homework: '作业历史记录', activity: '活动历史记录', volunteer: '志愿活动历史记录', notice: '通知历史记录', subject: '学科作业历史记录' };
     $('history-title').textContent = (labels[kind] || '历史记录') + (subjectFilter ? ' · ' + subjectName(subjectFilter) : '');
     $('history-list').innerHTML = '<div class="history-hint">载入中…</div>';
     setMsg('history-msg', '');
@@ -2294,7 +2293,7 @@ UPLOAD_HTML = """<!doctype html>
       if (previousSubject && previousSubject !== record.subject) {
         const previous = subjectCard(previousSubject);
         const previousButton = previous && previous.querySelector('[data-subject-publish]');
-        if (previousButton) previousButton.textContent = '发布通知';
+        if (previousButton) previousButton.textContent = '发布作业';
       }
       const card = subjectCard(record.subject);
       const button = card && card.querySelector('[data-subject-publish]');
@@ -2313,10 +2312,10 @@ UPLOAD_HTML = """<!doctype html>
     if (kind === 'subject') {
       const card = subjectCard(subject);
       const button = card && card.querySelector('[data-subject-publish]');
-      if (button) button.textContent = '发布通知';
+      if (button) button.textContent = '发布作业';
       return;
     }
-    const labels = { homework: '发布作业', activity: '发布活动', volunteer: '发布志愿活动', notice: '发布通知' };
+    const labels = { homework: '发布班级作业', activity: '发布活动', volunteer: '发布志愿活动', notice: '发布通知' };
     const buttonIds = { homework: 'hw-submit', activity: 'act-submit', volunteer: 'vol-submit', notice: 'notice-submit' };
     const button = $(buttonIds[kind]);
     if (button) button.textContent = labels[kind];
@@ -3052,8 +3051,8 @@ class Handler(BaseHTTPRequestHandler):
         role = identity.get("role")
         position = identity.get("position")
         reps = identity.get("repSubjects") if isinstance(identity.get("repSubjects"), list) else []
-        if action == "publishHomework" and not (role == "admin" or position == "学习委员" or reps):
-            self._send(403, json.dumps({"ok": False, "message": "仅学习委员、课代表或管理员可发布作业"}, ensure_ascii=False))
+        if action == "publishHomework" and not (role == "admin" or position == "学习委员"):
+            self._send(403, json.dumps({"ok": False, "message": "仅学习委员或管理员可发布班级作业"}, ensure_ascii=False))
             return
         if action == "publishActivity" and role not in ("committee", "admin"):
             self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可发布活动"}, ensure_ascii=False))
@@ -3069,14 +3068,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if action == "republish":
             kind = str(payload["data"].get("kind") or "")
-            if kind == "homework" and not (role == "admin" or position == "学习委员" or reps):
-                self._send(403, json.dumps({"ok": False, "message": "仅学习委员、课代表或管理员可更新作业"}, ensure_ascii=False))
+            if kind == "homework" and not (role == "admin" or position == "学习委员"):
+                self._send(403, json.dumps({"ok": False, "message": "仅学习委员或管理员可更新班级作业"}, ensure_ascii=False))
                 return
             if kind in ("activity", "volunteer", "notice") and role not in ("committee", "admin"):
                 self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可更新"}, ensure_ascii=False))
                 return
             if kind == "subject" and role != "admin" and not reps:
-                self._send(403, json.dumps({"ok": False, "message": "仅课代表或管理员可更新学科任务"}, ensure_ascii=False))
+                self._send(403, json.dumps({"ok": False, "message": "仅课代表或管理员可更新学科作业"}, ensure_ascii=False))
                 return
         if action == "publishSubjectTask":
             batch = payload["data"].get("subjects")
@@ -3102,7 +3101,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可删除活动"}, ensure_ascii=False))
             return
         if action == "deleteSubjectTask" and role != "admin" and not reps:
-            self._send(403, json.dumps({"ok": False, "message": "仅课代表或管理员可删除学科任务"}, ensure_ascii=False))
+            self._send(403, json.dumps({"ok": False, "message": "仅课代表或管理员可删除学科作业"}, ensure_ascii=False))
             return
         status, result = app_json("/api/action", payload, token=app_token)
         if status == 401:

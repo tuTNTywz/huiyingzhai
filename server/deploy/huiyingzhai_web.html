@@ -249,7 +249,6 @@
   }
   function isAdmin() { return !!state.identity && state.identity.role === "admin"; }
   function isStudy() { return isAdmin() || (!!state.identity && state.identity.position === "学习委员"); }
-  function canPublishHomework() { return isStudy() || reps().length > 0; }
   function reps() { return state.identity && Array.isArray(state.identity.repSubjects) ? state.identity.repSubjects : []; }
   function canUpload() { return isCommittee() || reps().length > 0; }
   function roleText() {
@@ -600,7 +599,7 @@
     $("view").innerHTML =
       '<div class="section-head">学科板块</div><div class="subjects">' + subjects + "</div>" +
       searchBar("homework", "搜索作业标题、说明、布置人…") +
-      '<div class="section-head">班级作业 ' + (canPublishHomework() ? publishLink("发布作业", "homework-card") : "") + "</div>" +
+      '<div class="section-head">班级作业 ' + (isStudy() ? publishLink("发布作业", "homework-card") : "") + "</div>" +
       (hw || empty("暂无班级作业")) + searchEmpty();
   }
 
@@ -637,8 +636,8 @@
       "<div>课程安排</div><div>" + esc(st.schedule || "待设置") + "</div>" +
       "<div>课代表</div><div>" + esc(rp.name ? rp.name + "（" + (rp.studentId || "") + "）" : "暂未设置") + "</div></div></div>" +
       searchBar("subject", "搜索任务标题、内容、发布人…") +
-      '<div class="section-head">任务通知 ' + (isAdmin() || reps().indexOf(key) >= 0 ? publishLink("发布通知", "subject-" + key) : "") + "</div>" +
-      (taskHtml || empty("本科目暂无任务通知")) + searchEmpty();
+      '<div class="section-head">学科作业 ' + (isAdmin() || reps().indexOf(key) >= 0 ? publishLink("发布学科作业", "subject-" + key) : "") + "</div>" +
+      (taskHtml || empty("本科目暂无学科作业")) + searchEmpty();
   }
 
   async function viewHomeworkDetail(id) {
@@ -927,7 +926,7 @@
     } catch (e) { alert(e.message || "删除失败"); }
   }
   async function deleteSubjectTask(id, key) {
-    if (!confirm("确定删除该任务通知及其附件吗？删除后无法恢复。")) return;
+    if (!confirm("确定删除该学科作业及其附件吗？删除后无法恢复。")) return;
     try {
       await action("deleteSubjectTask", { id });
       await viewSubject(key);

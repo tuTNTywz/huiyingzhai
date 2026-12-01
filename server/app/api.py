@@ -64,20 +64,6 @@ def is_study(user: dict) -> bool:
     return user.get("role") == "admin" or user.get("position") == "学习委员"
 
 
-def is_rep(user: dict) -> bool:
-    student_id = str(user.get("studentId") or "")
-    if not student_id:
-        return False
-    roster = store.find_one("roster", lambda r: r.get("studentId") == student_id)
-    reps = roster.get("repSubjects") if isinstance(roster, dict) else []
-    if not isinstance(reps, list):
-        return False
-    return any(str(key) in SUBJECT_KEYS for key in reps)
-
-
-def can_publish_homework(user: dict) -> bool:
-    return is_study(user) or is_rep(user)
-
 
 # 判断是否某科目课代表：名单 roster 集合中该学号的 repSubjects 包含该科目
 def is_rep_of(student_id: Any, subject_key: Any) -> bool:
@@ -277,7 +263,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         )
         return {"ok": True, "item": item}
 
-    # ===== 学科板块：名单指定的课代表（或班委/管理员）发布任务通知 =====
+    # ===== 学科板块：名单指定的课代表（或班委/管理员）发布学科作业 =====
     if action == "publishSubjectTask":
         items = data.get("items")
         if isinstance(items, list) and items:
@@ -388,11 +374,11 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         if subject not in SUBJECT_KEYS:
             return {"ok": False, "msg": "板块不存在"}
         if not is_rep_of(user.get("studentId"), subject) and not is_manager(user):
-            return {"ok": False, "msg": "仅该科目课代表、班委或管理员可发布任务通知"}
+            return {"ok": False, "msg": "仅该科目课代表、班委或管理员可发布学科作业"}
 
         title = _trim(data.get("title"))
         if not title:
-            return {"ok": False, "msg": "请填写任务通知标题"}
+            return {"ok": False, "msg": "请填写学科作业标题"}
         attachments = normalize_attachments(data.get("attachments"))
         content = _trim(data.get("content"))
         deadline = _int(data.get("deadline"))
@@ -435,12 +421,12 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
     if action == "deleteSubjectTask":
         task = get_doc_or_none("subject_tasks", data.get("id"))
         if not task:
-            return {"ok": False, "msg": "任务通知不存在"}
+            return {"ok": False, "msg": "学科作业不存在"}
         allowed = task.get("creatorOpenid") == openid or is_rep_of(
             user.get("studentId"), task.get("subject")
         )
         if not allowed and not is_manager(user):
-            return {"ok": False, "msg": "无权删除该任务通知"}
+            return {"ok": False, "msg": "无权删除该学科作业"}
 
         file_ids = [
             item.get("fileID")
@@ -456,8 +442,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
 
     # ===== 班级作业 =====
     if action == "publishHomework":
-        if not can_publish_homework(user):
-            return {"ok": False, "msg": "仅学习委员、课代表或管理员可发布作业"}
+        if not is_study(user):
+            return {"ok": False, "msg": "仅学习委员或管理员可发布班级作业"}
         if not data.get("title"):
             return {"ok": False, "msg": "请填写作业标题"}
 
@@ -638,8 +624,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         payload = data.get("data") if isinstance(data.get("data"), dict) else {}
         now = _now_ms()
         if kind == "homework":
-            if not can_publish_homework(user):
-                return {"ok": False, "msg": "仅学习委员、课代表或管理员可更新作业"}
+            if not is_study(user):
+                return {"ok": False, "msg": "仅学习委员或管理员可更新班级作业"}
             record = get_doc_or_none("homeworks", record_id)
             if not record:
                 return {"ok": False, "msg": "作业不存在"}
@@ -748,7 +734,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         if kind == "subject":
             record = get_doc_or_none("subject_tasks", record_id)
             if not record:
-                return {"ok": False, "msg": "学科任务不存在"}
+                return {"ok": False, "msg": "学科作业不存在"}
             subject = record.get("subject")
             if not is_rep_of(user.get("studentId"), subject) and not is_manager(user):
                 return {"ok": False, "msg": "只能更新你负责的科目"}
