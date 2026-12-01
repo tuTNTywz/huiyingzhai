@@ -21,6 +21,7 @@ import httpx
 
 from . import qqbot
 from .config import config
+from .files import resolve_upload_path
 
 MAX_TEXT = 600
 PUSHPLUS_API = "https://www.pushplus.plus/send"
@@ -172,6 +173,10 @@ def _qq_clean(line: str, keep_links: bool) -> str:
     return re.sub(r"https?://\S+", "", text).strip()
 
 
+def _is_attachment_line(line: str) -> bool:
+    return bool(re.match(r"^>\s*附件\s*[：:]", str(line or "")))
+
+
 def _qq_text(title: str, lines: list[str]) -> str:
     """QQ 官方纯文本消息：不带链接，作为 Markdown 失败时的回退。"""
     kept = [t for t in (_qq_clean(line, False) for line in lines) if t and t != "网页查看："]
@@ -192,34 +197,69 @@ def _qq_markdown(title: str, lines: list[str]) -> str:
 _QQ_MARKDOWN_FALLBACK = ("304036", "40034008", "40034009", "40034011", "40034124", "40034127", "40054010")
 
 
-async def _send_qq_official(title: str, lines: list[str]) -> None:
+async def _send_qq_attachments(attachments: Any) -> None:
+    items = attachments if isinstance(attachments, list) else []
+    sent = 0
+    for item in items:
+        if sent >= 10:
+            break
+        if not isinstance(item, dict):
+            continue
+        path = resolve_upload_path(item.get("fileID"))
+        name = str(item.get("name") or (path.name if path else "附件"))[:120]
+        file_type = 1 if item.get("type") == "image" else 4
+        url = _file_url(item.get("fileID"))
+        if url:
+            ok, detail = await qqbot.send_group_file_url(url, name, file_type)
+            if not ok and path and path.is_file():
+                ok, detail = await qqbot.send_group_file(path, name, file_type)
+        elif path and path.is_file():
+            ok, detail = await qqbot.send_group_file(path, name, file_type)
+        else:
+            print("QQ 附件发送失败：找不到文件 %s" % name)
+            continue
+        if not ok:
+            print("QQ 附件发送失败：%s（%s）" % (name, detail))
+            continue
+        sent += 1
+        await asyncio.sleep(0.25)
+
+
+async def _send_qq_official(
+    title: str, lines: list[str], attachments: Any = None
+) -> None:
     if not qqbot.enabled():
         return
-    ok, detail = await qqbot.send_group_markdown(_qq_markdown(title, lines))
-    if ok:
-        return
-    if any(code in detail for code in _QQ_MARKDOWN_FALLBACK):
-        ok_text, text_detail = await qqbot.send_group_text(_qq_text(title, lines))
+    # QQ 官方机器人不再在正文里列“附件”词条，附件单独以文件/图片消息发送
+    content_lines = [line for line in lines if not _is_attachment_line(line)]
+    ok, detail = await qqbot.send_group_markdown(_qq_markdown(title, content_lines))
+    if not ok and any(code in detail for code in _QQ_MARKDOWN_FALLBACK):
+        ok_text, text_detail = await qqbot.send_group_text(_qq_text(title, content_lines))
         if ok_text:
             print("QQ Markdown 发送失败，已回退纯文本：", detail)
-            return
-        print("QQ 官方机器人通知失败（Markdown 与纯文本均失败）：", text_detail)
-        return
-    print("QQ 官方机器人通知失败：", detail)
+        else:
+            print("QQ 官方机器人通知失败（Markdown 与纯文本均失败）：", text_detail)
+    elif not ok:
+        print("QQ 官方机器人通知失败：", detail)
+    await _send_qq_attachments(attachments)
 
 
-async def send_all(title: str, lines: list[str]) -> None:
+async def send_all(
+    title: str, lines: list[str], attachments: Any = None
+) -> None:
     """并发发送到已配置的渠道；单渠道失败不影响其他渠道。"""
     await asyncio.gather(
         _send_wecom(title, lines),
         _send_pushplus(title, lines),
         _send_pushplus_qq(title, lines),
-        _send_qq_official(title, lines),
+        _send_qq_official(title, lines, attachments),
         return_exceptions=True,
     )
 
 
-def _send_later(title: str, lines: list[str]) -> None:
+def _send_later(
+    title: str, lines: list[str], attachments: Any = None
+) -> None:
     has_wechat = bool(config.pushplus_token and config.pushplus_topic)
     has_pushplus_qq = bool(config.pushplus_token and config.pushplus_qq_option)
     if (
@@ -230,7 +270,7 @@ def _send_later(title: str, lines: list[str]) -> None:
     ):
         return
     try:
-        task = asyncio.get_running_loop().create_task(send_all(title, lines))
+        task = asyncio.get_running_loop().create_task(send_all(title, lines, attachments))
     except RuntimeError:
         print("班级通知跳过：没有运行中的事件循环")
         return
@@ -251,7 +291,7 @@ def notify_homework(
     link = _web_link()
     if link:
         lines.append(link)
-    _send_later(_headline("班级作业", title), lines)
+    _send_later(_headline("班级作业", title), lines, attachments)
 
 
 def notify_activity(
@@ -280,7 +320,7 @@ def notify_notice(
     link = _web_link()
     if link:
         lines.append(link)
-    _send_later(_headline("班级通知", title), lines)
+    _send_later(_headline("班级通知", title), lines, attachments)
 
 
 def notify_volunteer(
@@ -387,7 +427,7 @@ def notify_subject_batch(*, subjects: Any, creator_name: Any) -> None:
     link = _web_link()
     if link:
         lines.append(link)
-    _send_later(_headline("学科作业", "%d 个学科" % len(rows)), lines)
+    _send_later(_headline("学科作业", "%d 个学科" % len(rows)), lines, attachments)
 
 
 def notify_subject_task(
@@ -409,4 +449,4 @@ def notify_subject_task(
     link = _web_link()
     if link:
         lines.append(link)
-    _send_later(_headline("学科任务 · %s" % _clip(subject_name, 20), title), lines)
+    _send_later(_headline("学科作业 · %s" % _clip(subject_name, 20), title), lines, attachments)

@@ -193,7 +193,7 @@ sudo -u huiyingzhai .venv/bin/python scripts/import_roster.py /path/to/roster.js
 4. 重启后端；把机器人拉进群，群主在手机 QQ 开启「主动消息」；
 5. 在群里 @ 机器人一次，后端记录 `group_openid` 到 `data/qq_group.json`。
 
-限制：主动推送默认按群关闭；单群约 20 条/分钟、每天 1000 条；消息约 1800 字，超长会截断。
+限制：主动推送默认按群关闭；单群约 20 条/分钟、每天 1000 条；消息约 1800 字，超长会截断。配置后作业附件会以 QQ 文件/图片消息直接发送，不再在正文里显示“附件”词条。
 
 ### 企业微信群机器人（需全员企业微信）
 
@@ -241,14 +241,14 @@ sudo tar czf /root/huiyingzhai-panel-$(date +%F).tar.gz -C /var/lib/huiyingzhai-
 | GET/POST/DELETE | `/api/ai/settings` | 读取/保存/删除当前用户的 AI 模型与加密 API Key |
 | POST | `/api/ai/fill` | 用当前用户的 API Key 调用模型，返回结构化发布字段 |
 
-普通填充和 AI 填充都支持多学科文本：同时识别多个科目后分别填入对应学科表单，再用「批量发布」一次发送。
+AI 识别和普通识别都支持多学科文本：同时识别多个科目后分别填入对应学科表单，再用「批量发布」一次发送；有科目信息时优先识别为学科作业，减少误判成班级作业。
 
 网页版班级作业和学科作业卡片旁都有「未完成 / 已完成」按钮，状态只记录在当前账号下。
 
-网页发布页右上角「📋 智能填充」支持两种模式：
+网页发布页右上角「📋 智能填充」默认使用 AI 识别，也可以切换为不联网的普通识别：
 
-- 普通填充：本地规则识别，不上传文字、不调用外部服务；
-- AI 填充：用户自选常用模型（DeepSeek / 通义千问 / Kimi / GLM / OpenAI / SiliconFlow）并填写自己的 API Key；Key 用 `AI_KEY_SECRET`（留空回退 `WEB_PANEL_SECRET`）加密后存服务器，接口只返回尾号，不回显明文；模型请求由服务器代理，费用由用户自己的账号承担。
+- AI 填充（默认）：用户自选常用模型（DeepSeek / 通义千问 / Kimi / GLM / OpenAI / SiliconFlow）并填写自己的 API Key；Key 用 `AI_KEY_SECRET`（留空回退 `WEB_PANEL_SECRET`）加密后存服务器，接口只返回尾号，不回显明文；模型请求由服务器代理，费用由用户自己的账号承担。
+- 普通识别：本地规则识别，不上传文字、不调用外部服务；只要正文出现科目名称或简称，就优先识别为该科目的学科作业，只有完全没有科目信息时才识别为班级作业。
 
 业务 action：`listHomeworks`、`getHomework`、`publishHomework`、`deleteHomework`、`setHomeworkStatus`、`listActivities`、`getActivity`、`publishActivity`、`deleteActivity`、`listVolunteers`、`publishVolunteer`、`listSubjectTasks`、`getSubjectSettings`、`getSubjectRep`、`publishSubjectTask`、`deleteSubjectTask`、`publishNotice`、`deleteNotice`、`fetchHomeworkNotices`、`listPosts`、`getPost`、`listReplies`、`createPost`、`createReply`、`changePassword`。
 

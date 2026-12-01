@@ -147,6 +147,7 @@ def _normalize_type(value: Any) -> str:
         "通知": "notice",
         "subject": "subject",
         "学科任务": "subject",
+        "学科作业": "subject",
         "subject_multi": "subject_multi",
         "多学科": "subject_multi",
         "多学科作业": "subject_multi",
@@ -196,7 +197,10 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
             "你是班级发布助手。请从用户提供的文字中提取发布信息，只输出一个 JSON 对象，",
             "不要输出 Markdown、代码块或解释。当前时间：" + now_label() + "。",
             "遇到今天、明天、周五、下周等相对时间，必须换算成绝对时间。字段：",
-            "type: homework（作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（学科任务）/ subject_multi（多学科作业）之一；",
+            "type: homework（班级作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（单科学科作业）/ subject_multi（多学科作业）之一；",
+            "判断优先级：原文明确是通知、活动或志愿活动时按对应类型；否则只要出现科目名称或简称（如高数、数学、英语、物理、心理、思政、体育、职业生涯等）且内容是作业，就必须用 subject 或 subject_multi。",
+            "只有完全没有科目信息的作业才用 homework；不要因为出现“作业”二字就判定为 homework。",
+            "单科学科作业 type=subject，并填写 subject 为完整科目名称；多个学科 type=subject_multi，并输出 items。",
             "title: 标题；content: 完整正文或说明；",
             "deadline: 截止时间；time: 活动或志愿开始时间；end: 结束时间；",
             "时间格式统一为 YYYY-MM-DD HH:mm，不要带时区或秒；",
@@ -224,6 +228,8 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
     )
     data = _extract_json(content)
     raw_type = _normalize_type(data.get("type"))
+    if raw_type == "homework" and str(data.get("subject") or "").strip():
+        raw_type = "subject"
     items = data.get("items")
     if raw_type == "subject_multi" or isinstance(items, list):
         cleaned = []

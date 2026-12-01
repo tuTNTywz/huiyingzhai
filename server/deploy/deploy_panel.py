@@ -894,10 +894,10 @@ MANUAL_HTML = """<!doctype html>
     <div class="tip">「批量发布」仅用于学科作业：直接扫描所有学科表单，把已经填写标题的学科一起发送；多个学科同时发布时标题统一为「学科作业」，在网页各学科板块分别显示。</div>
     <div class="tip">批量发布会同时发送一条汇总的微信/QQ 机器人通知（列出本次涉及的学科），避免每科各发一条造成刷屏。</div>
     <div class="tip">每个发布表单都有「历史记录」：选择一条旧记录填充后发布，会更新原记录并把时间改为现在，不会新建重复记录；更新发布同样会发送微信/QQ 机器人通知。</div>
-    <div class="tip">发布页右上角有「📋 智能填充」悬浮球：粘贴文字后，普通模式用本地规则识别；点「切换到 AI 填充」可使用自己的 API Key 和常用模型识别。</div>
+    <div class="tip">发布页右上角有「📋 智能填充」悬浮球：默认使用 AI 识别；没有配置 API Key 时可点「切换到普通填充」，普通识别在本机完成、不上传文字。</div>
     <div class="tip">AI 填充可选 DeepSeek、通义千问、Kimi、GLM、GPT、SiliconFlow 等常用模型。Key 加密保存在服务器，只显示尾号；可随时更换模型、更新或清除 Key，费用由自己的 API 账号承担。</div>
     <div class="tip">AI 填充会尽量保留原文的 emoji、表情、换行和分段；输出前会整理多余空行，方便直接阅读和发布。</div>
-    <div class="tip">普通填充和 AI 填充都支持多学科：粘贴内容里同时出现多个科目（如「高数：… 英语：…」）时，会分别填到对应学科表单，之后点「批量发布」一次发送。</div>
+    <div class="tip">AI 识别和普通识别都支持多学科：粘贴内容里同时出现多个科目（如「高数：… 英语：…」）时，会分别填到对应学科表单，之后点「批量发布」一次发送。只要内容出现科目名称或简称，就优先识别为该科目的学科作业，只有完全没有科目信息时才识别为班级作业。</div>
   </section>
 
   <section id="attach" class="section reveal">
@@ -1151,10 +1151,10 @@ UPLOAD_HTML = """<!doctype html>
 <button id="paste-fab" class="paste-fab hidden" type="button">📋 智能填充</button>
 <aside id="paste-panel" class="paste-panel hidden" aria-label="粘贴内容自动填充">
   <div class="paste-head"><b>粘贴内容自动填充</b><button id="paste-close" type="button" aria-label="关闭">×</button></div>
-  <div class="paste-hint">把作业 / 活动 / 志愿活动 / 通知 / 学科作业的文字粘贴进来，自动识别并填到对应发布窗口。</div>
+  <div class="paste-hint">默认 AI 识别；没有配置 API Key 可切换到普通识别。把作业 / 活动 / 志愿活动 / 通知 / 学科作业的文字粘贴进来，自动填到对应发布窗口。</div>
   <div class="paste-mode-row">
-    <span id="paste-mode-label" class="paste-hint">当前：普通填充</span>
-    <button id="paste-mode" class="secondary small" type="button">切换到 AI 填充</button>
+    <span id="paste-mode-label" class="paste-hint">当前：AI 填充</span>
+    <button id="paste-mode" class="secondary small" type="button">切换到普通填充</button>
   </div>
   <div id="ai-config" class="hidden">
     <label for="ai-model">模型（使用你自己的 API）</label>
@@ -1170,7 +1170,7 @@ UPLOAD_HTML = """<!doctype html>
   </div>
   <textarea id="paste-input" placeholder="类型：作业&#10;标题：高数第三章习题&#10;截止：2026-12-01 20:00&#10;内容：完成第 1-10 题，拍照上传。"></textarea>
   <div id="paste-detect" class="paste-detect">等待粘贴…</div>
-  <div class="paste-actions"><button id="paste-fill" class="primary" type="button">填充</button><button id="paste-clear" class="secondary" type="button">清空</button></div>
+  <div class="paste-actions"><button id="paste-fill" class="primary" type="button">AI 填充</button><button id="paste-clear" class="secondary" type="button">清空</button></div>
   <div id="paste-msg" class="msg"></div>
 </aside>
 <main>
@@ -1381,6 +1381,7 @@ UPLOAD_HTML = """<!doctype html>
       user = identity.name;
     }
     $('who').textContent = user;
+    setPasteMode('ai');
   }
 
   function subjectName(key) {
@@ -1473,6 +1474,24 @@ UPLOAD_HTML = """<!doctype html>
       if (scores[key] > bestScore) { best = key; bestScore = scores[key]; }
     });
     return best;
+  }
+
+  function hasSubjectInfo(text) {
+    const raw = String(text || "");
+    if (!raw) return false;
+    const options = (subjectOptions && subjectOptions.length) ? subjectOptions : (subjects || []);
+    return options.some((item) => {
+      if (item.name && raw.indexOf(item.name) >= 0) return true;
+      const aliases = SUBJECT_ALIASES[item.key] || [];
+      return aliases.some((alias) => alias && raw.indexOf(alias) >= 0);
+    });
+  }
+
+  function effectivePasteType(text) {
+    const type = detectPasteType(text);
+    // 有科目信息时优先学科作业，避免因为出现“作业”二字落到班级作业
+    if (hasSubjectInfo(text) && (!type || type === 'homework')) return 'subject';
+    return type;
   }
 
   function pasteTitle(fields) {
@@ -1609,7 +1628,7 @@ UPLOAD_HTML = """<!doctype html>
       return;
     }
     const text = $("paste-input").value;
-    const type = detectPasteType(text);
+    const type = effectivePasteType(text);
     $("paste-detect").textContent = text.trim()
       ? (type ? "识别为：" + PASTE_TYPE_NAMES[type] : "未识别类型，请加入「作业 / 活动 / 志愿活动 / 通知 / 学科作业」")
       : "等待粘贴…";
@@ -1809,7 +1828,7 @@ UPLOAD_HTML = """<!doctype html>
     const text = $("paste-input").value.trim();
     if (!text) { setMsg("paste-msg", "请先粘贴内容", true); return; }
     const sections = splitSubjectSections(text);
-    const type = detectPasteType(text);
+    const type = effectivePasteType(text);
     // 明确写了通知/活动/志愿活动时优先按该类型填充，避免正文提到学科就被拆成学科
     if (type && type !== 'subject' && type !== 'homework') {
       const explicitFields = parsePaste(text);
@@ -1829,7 +1848,7 @@ UPLOAD_HTML = """<!doctype html>
     applyPasteFields(type, fields, text);
   }
 
-  let pasteMode = "normal";
+  let pasteMode = "ai";
   let aiSettings = null;
   const AI_MODELS_FALLBACK = [
     { provider: "deepseek", model: "deepseek-chat", name: "DeepSeek Chat" },
@@ -1965,11 +1984,21 @@ UPLOAD_HTML = """<!doctype html>
       if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "AI 填充失败");
       const fields = data.fields || {};
       if (fields.type === "subject_multi" || Array.isArray(fields.items)) {
-        if (!fillSubjectItems(fields.items || [])) throw new Error("AI 未填充到任何学科表单");
-        return;
+        if (fillSubjectItems(fields.items || [])) return;
+        const sections = splitSubjectSections(text);
+        if (sections.length && fillSubjectSections(sections, 'AI ')) return;
+        throw new Error("AI 未填充到任何学科表单");
       }
-      const type = fields.type;
+      let type = fields.type;
       if (!PASTE_TYPE_NAMES[type]) throw new Error("AI 未识别出发布类型");
+      if (hasSubjectInfo(text) && (type === 'homework' || type === 'subject')) {
+        const sections = splitSubjectSections(text);
+        if (sections.length > 1) {
+          fillSubjectSections(sections, 'AI ');
+          return;
+        }
+        if (type === 'homework') type = 'subject';
+      }
       fields.title = fields.title || "";
       fields.content = fields.content || "";
       if (!applyPasteFields(type, fields, text)) throw new Error("未能填充到表单");
