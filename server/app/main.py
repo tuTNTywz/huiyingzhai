@@ -20,6 +20,7 @@ from .api import (
     handle_action,
     homework_done,
     seed_initial_passwords,
+    subject_task_done,
 )
 from .config import config
 
@@ -191,6 +192,15 @@ async def ai_fill(request: Request):
         return {"ok": False, "msg": "请先粘贴内容"}
     if len(text) > 6000:
         text = text[:6000]
+    raw_subjects = body.get("subjects")
+    subject_names = []
+    if isinstance(raw_subjects, list):
+        for item in raw_subjects:
+            name = str(item or "").strip()
+            if name and name not in subject_names:
+                subject_names.append(name[:40])
+            if len(subject_names) >= 20:
+                break
     try:
         api_key = ai.decrypt_key(str(row.get("keyEnc") or ""))
         fields = await ai.fill_fields(
@@ -198,6 +208,7 @@ async def ai_fill(request: Request):
             str(row.get("model") or ""),
             api_key,
             text,
+            subject_names=subject_names,
         )
         return {"ok": True, "fields": fields}
     except Exception as exc:
@@ -249,7 +260,37 @@ def _ai_context(openid: str, kind: str):
             if len(rows) >= 12:
                 break
         if rows:
-            parts.append("【作业】" + NL + NL.join(rows))
+            parts.append("【班级作业】" + NL + NL.join(rows))
+
+    if kind in ("homework", "overview", "custom"):
+        rows = []
+        for task in store.find(
+            "subject_tasks", sort_by="deadline", direction="asc", limit=50
+        ):
+            try:
+                deadline = int(task.get("deadline") or 0)
+            except (TypeError, ValueError):
+                deadline = 0
+            if deadline and deadline < now - week:
+                continue
+            done = subject_task_done(openid, task.get("_id"))
+            if kind == "homework" and done:
+                continue
+            subject = str(task.get("subject") or "")
+            rows.append(
+                "- 【%s】%s；截止：%s；状态：%s；内容：%s"
+                % (
+                    SUBJECT_NAMES.get(subject, subject) or "学科作业",
+                    str(task.get("title") or "未命名学科作业")[:80],
+                    _fmt_ai_time(deadline) or "未设置",
+                    "已完成" if done else "未完成",
+                    str(task.get("content") or "")[:120],
+                )
+            )
+            if len(rows) >= 15:
+                break
+        if rows:
+            parts.append("【学科作业】" + NL + NL.join(rows))
 
     if kind in ("activity", "overview", "custom"):
         rows = []

@@ -191,7 +191,14 @@ async def _chat_completion(
         raise RuntimeError("模型返回格式异常") from exc
 
 
-async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dict:
+async def fill_fields(
+    provider: str, model: str, api_key: str, text: str, subject_names=None
+) -> dict:
+    subject_hint = ""
+    if isinstance(subject_names, list):
+        names = [str(name).strip() for name in subject_names if str(name).strip()]
+        if names:
+            subject_hint = "当前账号可发布的科目：" + "、".join(names[:20]) + "。subject 必须优先从这些科目中选择；"
     system = " ".join(
         [
             "你是班级发布助手。请从用户提供的文字中提取发布信息，只输出一个 JSON 对象，",
@@ -200,6 +207,7 @@ async def fill_fields(provider: str, model: str, api_key: str, text: str) -> dic
             "type: homework（班级作业）/ activity（活动）/ volunteer（志愿活动）/ notice（通知）/ subject（单科学科作业）/ subject_multi（多学科作业）之一；",
             "判断优先级：原文明确是通知、活动或志愿活动时按对应类型；否则只要出现科目名称或简称（如高数、数学、英语、物理、心理、思政、体育、职业生涯等）且内容是作业，就必须用 subject 或 subject_multi。",
             "只有完全没有科目信息的作业才用 homework；不要因为出现“作业”二字就判定为 homework。",
+            subject_hint,
             "单科学科作业 type=subject，并填写 subject 为完整科目名称；多个学科 type=subject_multi，并输出 items。",
             "title: 标题；content: 完整正文或说明；",
             "deadline: 截止时间；time: 活动或志愿开始时间；end: 结束时间；",
@@ -285,11 +293,12 @@ async def summarize(
     }
     system = " ".join(
         [
-            "你是汇英斋班级助手。只能依据提供的数据回答，不要编造。",
-            "用简洁中文回答，优先使用短段落或列表；时间从近到远排列，",
-            "明确标出截止时间、是否已过期、是否未完成。当前时间：" + now_label() + "。",
-            "输出使用短段落或「- 」项目列表，每项一行；保留标题和说明中有意义的 emoji，",
-            "不要输出 Markdown 代码块，不要编造数据里没有的内容。",
+            "你是汇英斋班级助手，说话像班里负责提醒的同学：自然、友好、直接，不说套话。",
+            "只能依据提供的数据回答，不要编造；没有数据就直说。",
+            "先用一句话给结论（例如这周有多少项、最紧的是什么），再列具体事项。",
+            "作业要写清科目/标题、内容要点、截止时间和未完成/已完成状态；学科作业按科目归类，不要只报标题。",
+            "时间从近到远排列，明确标出已过期或即将截止的事项；保留标题和说明中有意义的 emoji。",
+            "用短段落或「- 」项目列表，每项一行；不要输出 Markdown 代码块。当前时间：" + now_label() + "。",
         ]
     )
     user = (

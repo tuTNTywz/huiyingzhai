@@ -798,7 +798,7 @@ MANUAL_HTML = """<!doctype html>
     </div>
     <div class="tip">学号必须与班级名单一致；姓名或密码不匹配会被拒绝登录。初始密码为 263，请登录后在「我的」中及时修改。</div>
     <div class="tip">作业、活动、志愿活动、交流、通知和学科作业列表顶部都有关键词搜索框，输入标题、正文或发布人即可即时过滤。</div>
-    <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问。助手面板里可直接选择模型、填写自己的 API Key；它与发布页 AI 填充共用同一套加密存储。</div>
+    <div class="tip">网页右下角的「AI」悬浮球可总结最近要完成的作业、最近的活动或志愿活动，也可以直接提问；会读取学科作业的内容要点和完成状态。助手面板里可直接选择模型、填写自己的 API Key；它与发布页 AI 填充共用同一套加密存储。</div>
   </section>
 
   <section id="login" class="section reveal">
@@ -1108,11 +1108,11 @@ UPLOAD_HTML = """<!doctype html>
   .role-note { margin-top: 8px; font-size: 12px; color: #8a7a68; }
   .paste-fab { position: fixed; top: 18px; right: 18px; z-index: 70; padding: 10px 15px; border-radius: 999px; background: #9c6b4a; color: #fff; font-size: 13px; box-shadow: 0 10px 26px rgba(120,95,65,.28); }
   .paste-fab:hover { background: #875b3d; transform: translateY(-1px); }
-  .paste-panel { position: fixed; top: 70px; right: 18px; z-index: 69; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 90px); overflow: auto; background: #fffaf2; border: 1px solid #e8ddcc; border-radius: 16px; padding: 14px; box-shadow: 0 18px 48px rgba(60,45,30,.22); }
+  .paste-panel { position: fixed; top: 64px; right: 18px; z-index: 69; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); overflow: auto; overscroll-behavior: contain; background: #fffaf2; border: 1px solid #e8ddcc; border-radius: 16px; padding: 12px; box-shadow: 0 18px 48px rgba(60,45,30,.22); }
   .paste-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
   .paste-head button { background: transparent; color: #8a7a68; padding: 0 4px; font-size: 20px; line-height: 1; }
   .paste-hint { margin: 4px 0 8px; color: #8a7a68; font-size: 12px; line-height: 1.5; }
-  .paste-panel textarea { max-width: 100%; min-height: 150px; font-size: 13px; line-height: 1.55; }
+  .paste-panel textarea { max-width: 100%; min-height: 120px; font-size: 13px; line-height: 1.55; }
   .paste-mode-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px; }
   .paste-mode-row .paste-hint { margin: 0; }
   #ai-config { border-top: 1px dashed #e2d5c2; padding-top: 8px; margin-bottom: 8px; }
@@ -1126,7 +1126,7 @@ UPLOAD_HTML = """<!doctype html>
     .person { align-items: flex-start; }
     input { max-width: 100%; }
     .paste-fab { top: 12px; right: 12px; padding: 9px 13px; }
-    .paste-panel { top: 62px; right: 12px; width: calc(100vw - 24px); }
+    .paste-panel { top: 56px; right: 10px; width: calc(100vw - 20px); max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px - env(safe-area-inset-bottom)); }
     .subject-forms { grid-template-columns: 1fr; }
   }
   @media (prefers-color-scheme: dark) {
@@ -1405,7 +1405,13 @@ UPLOAD_HTML = """<!doctype html>
       if (target.endsWith('-card')) setMsg('app-msg', '当前身份没有该发布权限', true);
       return;
     }
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToFillTarget(el);
+  }
+
+  function scrollToFillTarget(el) {
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - 14;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }
 
   const PASTE_TYPE_NAMES = { homework: "作业", activity: "活动", volunteer: "志愿活动", notice: "通知", subject: "学科作业" };
@@ -1713,7 +1719,7 @@ UPLOAD_HTML = """<!doctype html>
     });
     if (!filled) return false;
     $('paste-panel').classList.add('hidden');
-    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (first) scrollToFillTarget(first);
     setMsg('subject-msg', '已填充 ' + filled + ' 个学科，可点批量发布');
     return true;
   }
@@ -1748,7 +1754,7 @@ UPLOAD_HTML = """<!doctype html>
       if (!first) first = entry.card;
     });
     $('paste-panel').classList.add('hidden');
-    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (first) scrollToFillTarget(first);
     setMsg('subject-msg', 'AI 已填充 ' + filled + ' 个学科，可点批量发布');
     return true;
   }
@@ -1760,6 +1766,7 @@ UPLOAD_HTML = """<!doctype html>
       return false;
     }
     if (historyContext && historyContext.kind === type) resetHistory(type);
+    let scrollTarget = card;
     const title = fields.title || "";
     let content = normalizeContent(fields.content || "");
     if (type === "volunteer") {
@@ -1806,6 +1813,7 @@ UPLOAD_HTML = """<!doctype html>
         setMsg("paste-msg", "找不到该学科的发布表单", true);
         return false;
       }
+      scrollTarget = card;
       if (historyContext && historyContext.kind === "subject") resetHistory("subject");
       card.querySelector(".sf-files").value = "";
       const subjectTitle = card.querySelector(".sf-title");
@@ -1827,7 +1835,8 @@ UPLOAD_HTML = """<!doctype html>
     card.classList.remove("paste-flash");
     void card.offsetWidth;
     card.classList.add("paste-flash");
-    card.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollTarget.classList.add("paste-flash");
+    scrollToFillTarget(scrollTarget);
     setMsg(PASTE_MSG_IDS[type], "已自动填充，请检查后发布");
     setMsg("paste-msg", "");
     return true;
@@ -1987,7 +1996,7 @@ UPLOAD_HTML = """<!doctype html>
       const resp = await api("/me/api/ai/fill", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text }),
+        body: JSON.stringify({ text: text, subjects: (subjectOptions || []).map((item) => item.name) }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw new Error(data.message || data.msg || "AI 填充失败");
@@ -2422,7 +2431,7 @@ UPLOAD_HTML = """<!doctype html>
       card.querySelector('.sf-deadline').value = toLocalInput(record.deadline);
       markHistory('subject', record);
       card.querySelector('.sf-msg').textContent = '已载入历史记录：发布将更新原记录，时间改为现在';
-      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollToFillTarget(card);
     }
   }
 
