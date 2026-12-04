@@ -179,13 +179,27 @@ def _is_attachment_line(line: str) -> bool:
 
 def _qq_text(title: str, lines: list[str]) -> str:
     """QQ 官方纯文本消息：不带链接，作为 Markdown 失败时的回退。"""
-    kept = [t for t in (_qq_clean(line, False) for line in lines) if t and t != "网页查看："]
+    kept = []
+    for line in lines:
+        if not str(line or "").strip():
+            kept.append("")
+            continue
+        text = _qq_clean(line, False)
+        if text and text != "网页查看：":
+            kept.append(text)
     return "【%s】\n%s" % (_clip(title, 80), "\n".join(kept))
 
 
 def _qq_markdown(title: str, lines: list[str]) -> str:
     """QQ 官方 Markdown：支持可点击链接（2026/04 起群聊对所有机器人开放）。"""
-    kept = [t for t in (_qq_clean(line, True) for line in lines) if t]
+    kept = []
+    for line in lines:
+        if not str(line or "").strip():
+            kept.append("")
+            continue
+        text = _qq_clean(line, True)
+        if text:
+            kept.append(text)
     parts = ["# " + _clip(title, 80)] + kept
     base = (config.base_url or "").rstrip("/")
     if base and not any("/huiyingzhai/" in line for line in kept):
@@ -392,30 +406,21 @@ def notify_subject_batch(*, subjects: Any, creator_name: Any) -> None:
         )
         return
 
-    names = "、".join(row["name"] for row in rows)
-    lines = [
-        "> 学科：%s" % _clip(names, 200),
-        "> 发布：%s" % _clip(creator_name, 40),
-    ]
-    deadlines = {_fmt_time(row["deadline"]) for row in rows if _fmt_time(row["deadline"])}
-    contents = {row["content"] for row in rows if row["content"]}
-    if len(deadlines) == 1:
-        lines.append("> 截止：%s" % next(iter(deadlines)))
-    if len(contents) == 1 and len(deadlines) <= 1:
-        lines.append("> 说明：%s" % _clip_block(next(iter(contents)), 1000))
-    if len(contents) > 1 or len(deadlines) > 1:
-        for row in rows:
-            text = _clip_block(row["content"], 140)
-            deadline = _fmt_time(row["deadline"])
-            if text and deadline:
-                line = "> %s：%s（截止 %s）" % (row["name"], text, deadline)
-            elif text:
-                line = "> %s：%s" % (row["name"], text)
-            elif deadline:
-                line = "> %s：截止 %s" % (row["name"], deadline)
-            else:
-                continue
-            lines.append(line)
+    lines = ["> 发布：%s" % _clip(creator_name, 40)]
+    for index, row in enumerate(rows):
+        if index:
+            lines.append("")
+        heading = "【%s】" % row["name"]
+        title = _clip(row["title"], 40)
+        if title and title not in ("学科作业", "作业"):
+            heading += title
+        lines.append("> " + heading)
+        text = _clip_block(row["content"], 220)
+        if text:
+            lines.append("> 内容：%s" % text)
+        deadline = _fmt_time(row["deadline"])
+        if deadline:
+            lines.append("> 截止：%s" % deadline)
 
     seen = set()
     attachments = []

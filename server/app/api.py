@@ -36,6 +36,26 @@ SUBJECT_NAMES = {
 }
 
 
+FORUM_NORMAL_STUDENT_IDS = {"2026014720"}
+
+
+def _forum_role(user: dict) -> str:
+    student_id = str(user.get("studentId") or "")
+    return "student" if student_id in FORUM_NORMAL_STUDENT_IDS else user.get("role")
+
+
+def _forum_public(doc: dict) -> dict:
+    item = dict(doc)
+    student_id = str(item.get("studentId") or "")
+    if not student_id:
+        openid = str(item.get("_openid") or "")
+        if openid.startswith("web:"):
+            student_id = openid[4:]
+    if student_id in FORUM_NORMAL_STUDENT_IDS:
+        item["role"] = "student"
+    return item
+
+
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
@@ -957,8 +977,9 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 "content": content,
                 "attachments": attachments,
                 "_openid": openid,
+                "studentId": user.get("studentId"),
                 "nickname": user.get("nickname"),
-                "role": user.get("role"),
+                "role": _forum_role(user),
                 "replyCount": 0,
                 "createTime": _now_ms(),
             },
@@ -967,13 +988,13 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
 
     if action == "listPosts":
         rows = store.find("posts", sort_by="createTime", direction="desc", limit=20)
-        return {"ok": True, "list": rows}
+        return {"ok": True, "list": [_forum_public(row) for row in rows]}
 
     if action == "getPost":
         item = get_doc_or_none("posts", data.get("id"))
         if not item:
             return {"ok": False, "msg": "帖子不存在或已被删除"}
-        return {"ok": True, "item": item}
+        return {"ok": True, "item": _forum_public(item)}
 
     if action == "listReplies":
         rows = store.find(
@@ -983,7 +1004,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             direction="asc",
             limit=100,
         )
-        return {"ok": True, "list": rows}
+        return {"ok": True, "list": [_forum_public(row) for row in rows]}
 
     if action == "createReply":
         content = _trim(data.get("content"))
@@ -1003,8 +1024,9 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 "content": content,
                 "attachments": attachments,
                 "_openid": openid,
+                "studentId": user.get("studentId"),
                 "nickname": user.get("nickname"),
-                "role": user.get("role"),
+                "role": _forum_role(user),
                 "createTime": _now_ms(),
             },
         )
