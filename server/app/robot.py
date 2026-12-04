@@ -177,12 +177,15 @@ def _is_attachment_line(line: str) -> bool:
     return bool(re.match(r"^>\s*附件\s*[：:]", str(line or "")))
 
 
+QQ_BLANK_LINE = "​"
+
+
 def _qq_text(title: str, lines: list[str]) -> str:
     """QQ 官方纯文本消息：不带链接，作为 Markdown 失败时的回退。"""
     kept = []
     for line in lines:
         if not str(line or "").strip():
-            kept.append("")
+            kept.append(QQ_BLANK_LINE)
             continue
         text = _qq_clean(line, False)
         if text and text != "网页查看：":
@@ -195,7 +198,7 @@ def _qq_markdown(title: str, lines: list[str]) -> str:
     kept = []
     for line in lines:
         if not str(line or "").strip():
-            kept.append("")
+            kept.append(QQ_BLANK_LINE)
             continue
         text = _qq_clean(line, True)
         if text:
