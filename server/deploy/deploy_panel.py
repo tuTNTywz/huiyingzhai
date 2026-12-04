@@ -806,7 +806,7 @@ MANUAL_HTML = """<!doctype html>
     <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
     <div class="roles">
       <div class="role"><h3>普通同学</h3><p>查看作业、活动、志愿活动，参与交流，接收通知。</p></div>
-      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员发布班级作业；各科课代表发布并删除本人负责科目的学科作业。</p></div>
+      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员发布班级作业和全部学科作业；各科课代表发布并删除本人负责科目的学科作业。</p></div>
       <div class="role"><h3>管理员</h3><p>管理员拥有全部权限。</p></div>
     </div>
     <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
@@ -883,8 +883,8 @@ MANUAL_HTML = """<!doctype html>
       <thead><tr><th>身份 / 职务</th><th>可发布</th></tr></thead>
       <tbody>
         <tr><td>管理员</td><td>作业、活动、志愿活动、通知、全部学科作业</td></tr>
-        <tr><td>学习委员</td><td>作业、活动、志愿活动、通知、本人负责科目的任务</td></tr>
-        <tr><td>其他班委</td><td>活动、志愿活动、通知、本人负责科目的任务</td></tr>
+        <tr><td>学习委员</td><td>作业、活动、志愿活动、通知、全部学科作业</td></tr>
+        <tr><td>其他班委</td><td>活动、志愿活动、通知、本人负责科目的学科作业</td></tr>
         <tr><td>课代表</td><td>本人负责科目的学科作业</td></tr>
         <tr><td>普通同学</td><td>不可发布，只能浏览和交流</td></tr>
       </tbody>
@@ -2049,7 +2049,7 @@ UPLOAD_HTML = """<!doctype html>
     const committee = identity.role === 'committee' || admin;
     const study = admin || identity.position === '学习委员';
     const reps = repSubjects();
-    const canSub = admin || reps.length > 0;
+    const canSub = admin || identity.position === '学习委员' || reps.length > 0;
     $('homework-card').classList.toggle('hidden', !study);
     $('activity-card').classList.toggle('hidden', !committee);
     $('volunteer-card').classList.toggle('hidden', !committee);
@@ -2058,7 +2058,7 @@ UPLOAD_HTML = """<!doctype html>
     const canPublish = study || committee || canSub;
     $('paste-fab').classList.toggle('hidden', !canPublish);
     if (!canPublish) $('paste-panel').classList.add('hidden');
-    const allowed = admin ? subjects : subjects.filter((item) => reps.indexOf(item.key) >= 0);
+    const allowed = (admin || identity.position === '学习委员') ? subjects : subjects.filter((item) => reps.indexOf(item.key) >= 0);
     renderSubjectForms(allowed);
     if (!study && !committee && !canSub) {
       setMsg('app-msg', '当前身份没有上传权限；仅班委/课代表可上传', true);
@@ -3187,24 +3187,24 @@ class Handler(BaseHTTPRequestHandler):
             if kind in ("activity", "volunteer", "notice") and role not in ("committee", "admin"):
                 self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可更新"}, ensure_ascii=False))
                 return
-            if kind == "subject" and role != "admin" and not reps:
-                self._send(403, json.dumps({"ok": False, "message": "仅课代表或管理员可更新学科作业"}, ensure_ascii=False))
+            if kind == "subject" and role != "admin" and position != "学习委员" and not reps:
+                self._send(403, json.dumps({"ok": False, "message": "仅学习委员、课代表或管理员可更新学科作业"}, ensure_ascii=False))
                 return
         if action == "publishSubjectTask":
             batch = payload["data"].get("subjects")
             items = payload["data"].get("items")
             if isinstance(items, list) and items:
                 keys = [str(item.get("subject") or "") for item in items if isinstance(item, dict)]
-                if role != "admin" and any(k not in reps for k in keys):
+                if role != "admin" and position != "学习委员" and any(k not in reps for k in keys):
                     self._send(403, json.dumps({"ok": False, "message": "只能发布你负责的科目"}, ensure_ascii=False))
                     return
             elif isinstance(batch, list) and batch:
-                if role != "admin" and any(str(k) not in reps for k in batch):
+                if role != "admin" and position != "学习委员" and any(str(k) not in reps for k in batch):
                     self._send(403, json.dumps({"ok": False, "message": "只能发布你负责的科目"}, ensure_ascii=False))
                     return
             else:
                 subject = str(payload["data"].get("subject") or "")
-                if role != "admin" and subject not in reps:
+                if role != "admin" and position != "学习委员" and subject not in reps:
                     self._send(403, json.dumps({"ok": False, "message": "只能发布你负责的科目"}, ensure_ascii=False))
                     return
         if action == "deleteHomework" and not (role == "admin" or position == "学习委员"):
