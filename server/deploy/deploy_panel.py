@@ -3,7 +3,7 @@
 """汇英斋部署面板 + 个人主页。
 
 运行在 127.0.0.1:3999，由 Nginx 反向代理：
-  /          → 个人主页（tuTNT's home）
+  /          → 个人主页（welcome）
   /deploy/   → 登录 + 部署控制台
 
 本进程没有 root 权限：点击部署时只写入
@@ -441,7 +441,7 @@ HOME_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tuTNT's home</title>
+<title>welcome</title>
 <link rel="icon" href="data:,">
 <style>
   :root { color-scheme: light dark; }
@@ -518,7 +518,7 @@ HOME_HTML = """<!doctype html>
 </head>
 <body>
 <main>
-  <h1>tuTNT's home</h1>
+  <h1>welcome</h1>
   <div class="actions">
     <a class="btn primary" href="/huiyingzhai/">进入汇英斋</a>
     <a class="btn" href="/deploy/">Deploy</a>
