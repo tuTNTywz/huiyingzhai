@@ -738,7 +738,6 @@ MANUAL_HTML = """<!doctype html>
     <div class="seal">斋</div>
     <h1>汇英斋 · 使用说明书</h1>
     <p class="hero-sub">作业 · 活动 · 志愿 · 交流，一册在手</p>
-    <a class="hero-back" href="/">← 返回主页</a>
     <div class="scroll-hint">点击进入 · 向下滚动阅读 ↓</div>
   </div>
 </header>
