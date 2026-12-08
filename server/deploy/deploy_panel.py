@@ -806,7 +806,7 @@ MANUAL_HTML = """<!doctype html>
     <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
     <div class="roles">
       <div class="role"><h3>普通同学</h3><p>查看作业、活动、志愿活动，参与交流，接收通知。</p></div>
-      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员发布班级作业和全部学科作业；各科课代表发布并删除本人负责科目的学科作业。</p></div>
+      <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员发布并删除班级作业和全部学科作业；各科课代表发布并删除本人负责科目的学科作业。</p></div>
       <div class="role"><h3>管理员</h3><p>管理员拥有全部权限。</p></div>
     </div>
     <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
@@ -1252,6 +1252,8 @@ UPLOAD_HTML = """<!doctype html>
             <input id="vol-end" type="datetime-local">
           </div>
         </div>
+        <label for="vol-place">活动地点（选填）</label>
+        <input id="vol-place" placeholder="如：图书馆三楼">
         <label for="vol-content">详细内容</label>
         <textarea id="vol-content" placeholder="填写服务内容、集合地点、组织单位、招募人数、联系方式、报名链接等…"></textarea>
         <label for="vol-files">附件（最多 5 个，单个 ≤20MB）</label>
@@ -1304,6 +1306,7 @@ UPLOAD_HTML = """<!doctype html>
   let historyRecords = [];
   let historyKind = '';
   let historyFilter = '';
+  let historyRequest = 0;
   let batchBusy = false;
   let subjectBusy = false;
   const SUBJECT_ALIASES = {
@@ -1316,7 +1319,11 @@ UPLOAD_HTML = """<!doctype html>
     options = options || {};
     const headers = Object.assign({}, options.headers || {});
     if (csrf) headers['X-CSRF-Token'] = csrf;
-    return fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options, { headers }));
+    return fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options, { headers }))
+      .then((resp) => {
+        if (resp.status === 401) showLogin('登录已过期，请重新登录');
+        return resp;
+      });
   }
 
   function setMsg(id, text, isError) {
@@ -1331,10 +1338,11 @@ UPLOAD_HTML = """<!doctype html>
     historyRecords = [];
     historyKind = '';
     historyFilter = '';
+    historyRequest += 1;
     [
       'hw-title', 'hw-desc', 'hw-deadline', 'hw-files',
       'act-title', 'act-time', 'act-place', 'act-content', 'act-files',
-      'vol-title', 'vol-start', 'vol-end', 'vol-content', 'vol-files',
+      'vol-title', 'vol-start', 'vol-end', 'vol-place', 'vol-content', 'vol-files',
       'notice-title', 'notice-content', 'notice-files',
     ].forEach((id) => { const el = $(id); if (el) el.value = ''; });
     ['hw-msg', 'act-msg', 'vol-msg', 'notice-msg', 'subject-msg'].forEach((id) => setMsg(id, ''));
@@ -1782,15 +1790,18 @@ UPLOAD_HTML = """<!doctype html>
     let filled = 0;
     const set = (id, value) => { if (setPasteField(id, value)) filled += 1; };
     if (type === "homework") {
+      $("hw-files").value = "";
       set("hw-title", title);
       set("hw-desc", content);
       set("hw-deadline", parsePasteDate(fields.deadline || fields.time, "deadline"));
     } else if (type === "activity") {
+      $("act-files").value = "";
       set("act-title", title);
       set("act-time", parsePasteDate(fields.time || fields.deadline, "start"));
       set("act-place", fields.place || "");
       set("act-content", content);
     } else if (type === "volunteer") {
+      $("vol-files").value = "";
       const startRaw = fields.time || fields.deadline || "";
       const startValue = parsePasteDate(startRaw, "start");
       let endValue = parsePasteDate(fields.end, "end");
@@ -1801,6 +1812,7 @@ UPLOAD_HTML = """<!doctype html>
       set("vol-title", title);
       set("vol-start", startValue);
       set("vol-end", endValue);
+      set("vol-place", fields.place || "");
       set("vol-content", content);
     } else if (type === "subject") {
       const key = resolveSubject(fields, text);
@@ -1827,6 +1839,7 @@ UPLOAD_HTML = """<!doctype html>
       if (deadline) { subjectDeadline.value = deadline; filled += 1; }
       card.querySelector(".sf-msg").textContent = "已填充，请检查后发布";
     } else if (type === "notice") {
+      $("notice-files").value = "";
       set("notice-title", title);
       set("notice-content", content);
     }
@@ -2292,6 +2305,7 @@ UPLOAD_HTML = """<!doctype html>
   function openHistory(kind, subjectFilter) {
     historyKind = kind;
     historyFilter = subjectFilter || '';
+    const request = ++historyRequest;
     const labels = { homework: '作业历史记录', activity: '活动历史记录', volunteer: '志愿活动历史记录', notice: '通知历史记录', subject: '学科作业历史记录' };
     $('history-title').textContent = (labels[kind] || '历史记录') + (historyFilter ? ' · ' + subjectName(historyFilter) : '');
     $('history-list').innerHTML = '<div class="history-hint">载入中…</div>';
@@ -2299,6 +2313,7 @@ UPLOAD_HTML = """<!doctype html>
     $('history-modal').classList.remove('hidden');
     publishAction('listHistory', { kind: historyKind, subject: historyFilter })
       .then((result) => {
+        if (request !== historyRequest) return;
         let list = Array.isArray(result.list) ? result.list : [];
         if (historyKind === 'subject') {
           if (historyFilter) list = list.filter((item) => item.subject === historyFilter);
@@ -2327,6 +2342,7 @@ UPLOAD_HTML = """<!doctype html>
         }).join('');
       })
       .catch((err) => {
+        if (request !== historyRequest) return;
         $('history-list').innerHTML = '<div class="history-hint">加载失败</div>';
         setMsg('history-msg', err.message || '加载失败', true);
       });
@@ -2406,6 +2422,7 @@ UPLOAD_HTML = """<!doctype html>
       $('vol-title').value = record.title || '';
       $('vol-start').value = toLocalInput(record.activityTime);
       $('vol-end').value = toLocalInput(record.endTime);
+      $('vol-place').value = record.place || '';
       $('vol-content').value = record.content || '';
       markHistory(kind, record);
       setMsg('vol-msg', '已载入历史记录：发布将更新原记录，时间改为现在', false);
@@ -2459,7 +2476,7 @@ UPLOAD_HTML = """<!doctype html>
 
   function clearVolunteer() {
     clearHistoryFor('volunteer');
-    clearFields(['vol-title', 'vol-start', 'vol-end', 'vol-content', 'vol-files']);
+    clearFields(['vol-title', 'vol-start', 'vol-end', 'vol-place', 'vol-content', 'vol-files']);
     setMsg('vol-msg', '已清空');
   }
 
@@ -2564,6 +2581,7 @@ UPLOAD_HTML = """<!doctype html>
         title: title,
         activityTime: activityTime,
         endTime: endTime,
+        place: $('vol-place').value.trim(),
         content: $('vol-content').value.trim(),
         attachments: attachments
       };
@@ -2574,7 +2592,7 @@ UPLOAD_HTML = """<!doctype html>
       }
       resetHistory('volunteer');
       setMsg('vol-msg', '志愿活动已发布');
-      ['vol-title', 'vol-start', 'vol-end', 'vol-content', 'vol-files'].forEach((id) => { $(id).value = ''; });
+      ['vol-title', 'vol-start', 'vol-end', 'vol-place', 'vol-content', 'vol-files'].forEach((id) => { $(id).value = ''; });
     } catch (err) {
       setMsg('vol-msg', err.message || '发布失败', true);
     } finally {
@@ -3213,8 +3231,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == "deleteActivity" and role not in ("committee", "admin"):
             self._send(403, json.dumps({"ok": False, "message": "仅班委或管理员可删除活动"}, ensure_ascii=False))
             return
-        if action == "deleteSubjectTask" and role != "admin" and not reps:
-            self._send(403, json.dumps({"ok": False, "message": "仅课代表或管理员可删除学科作业"}, ensure_ascii=False))
+        if action == "deleteSubjectTask" and role != "admin" and position != "学习委员" and not reps:
+            self._send(403, json.dumps({"ok": False, "message": "仅学习委员、课代表或管理员可删除学科作业"}, ensure_ascii=False))
             return
         status, result = app_json("/api/action", payload, token=app_token)
         if status == 401:

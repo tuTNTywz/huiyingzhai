@@ -317,6 +317,12 @@
   function showLogin(message) {
     state.csrf = ""; state.user = ""; state.identity = null;
     aiConfigured = false;
+    $("tabs").classList.add("hidden");
+    $("user").classList.add("hidden");
+    $("user").textContent = "";
+    const badge = $("notice-count");
+    badge.textContent = "";
+    badge.classList.add("hidden");
     $("app").classList.add("hidden");
     $("login").classList.remove("hidden");
     $("login-msg").textContent = message || "";
@@ -334,6 +340,8 @@
   function showApp() {
     $("login").classList.add("hidden");
     $("app").classList.remove("hidden");
+    $("tabs").classList.remove("hidden");
+    $("user").classList.remove("hidden");
     $("ai-fab").classList.remove("hidden");
   }
   let aiConfigured = false;
@@ -629,7 +637,7 @@
         '<div class="meta"><span>发布：' + esc(task.creatorName || "") + " · " + esc(fmt(task.createTime)) + "</span>" +
         (deadline ? "<span>截止：" + esc(fmt(deadline)) + "</span>" : "") + "</div>" +
         '<div class="row" style="margin-top:8px">' + taskToggle(task._id, !!task.done) +
-        (isAdmin() || reps().indexOf(key) >= 0
+        (isStudy() || reps().indexOf(key) >= 0
           ? '<button class="btn danger small" data-act="delete-subject-task" data-id="' + esc(task._id) + '" data-key="' + esc(key) + '">删除任务</button>'
           : "") +
         "</div></article>";
@@ -638,7 +646,7 @@
       backButton("返回作业", "tab-homework") +
       '<div class="card"><div class="detail-title">' + esc(subject ? subject.name : key) + "</div></div>" +
       searchBar("subject", "搜索学科作业标题、内容、发布人…") +
-      '<div class="section-head">学科作业 ' + (isAdmin() || reps().indexOf(key) >= 0 ? publishLink("发布学科作业", "subject-" + key) : "") + "</div>" +
+      '<div class="section-head">学科作业 ' + (isStudy() || reps().indexOf(key) >= 0 ? publishLink("发布学科作业", "subject-" + key) : "") + "</div>" +
       (taskHtml || empty("本科目暂无学科作业")) + searchEmpty();
   }
 

@@ -50,4 +50,6 @@ def validate_new_password(password: Any) -> str:
 
 
 def is_initial_password(value: Any) -> bool:
-    return hmac.compare_digest(str(value or ""), INITIAL_PASSWORD)
+    return hmac.compare_digest(
+        str(value or "").encode("utf-8"), INITIAL_PASSWORD.encode("utf-8")
+    )

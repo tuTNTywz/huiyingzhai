@@ -53,6 +53,8 @@ def _forum_public(doc: dict) -> dict:
             student_id = openid[4:]
     if student_id in FORUM_NORMAL_STUDENT_IDS:
         item["role"] = "student"
+    item.pop("_openid", None)
+    item.pop("studentId", None)
     return item
 
 
@@ -100,6 +102,23 @@ def is_rep_of(student_id: Any, subject_key: Any) -> bool:
     )
 
 
+def can_publish_subject(user: dict, subject_key: Any) -> bool:
+    return (
+        user.get("role") == "admin"
+        or user.get("position") == "学习委员"
+        or is_rep_of(user.get("studentId"), subject_key)
+    )
+
+
+def can_manage_subject_record(user: dict, record: dict, openid: Any = None) -> bool:
+    subject = record.get("subject")
+    if user.get("role") == "admin" or user.get("position") == "学习委员":
+        return True
+    if is_rep_of(user.get("studentId"), subject):
+        return True
+    return bool(openid and record.get("creatorOpenid") == openid)
+
+
 # 读取单个文档：不存在时返回 None
 def get_doc_or_none(collection: str, doc_id: Any) -> Optional[dict]:
     return store.get(collection, doc_id)
@@ -123,15 +142,18 @@ def normalize_attachments(values: Any) -> list[dict]:
     return result
 
 
-# 删除文档后清理上传附件，失败不影响主流程
-async def remove_files(records: Any) -> None:
+def attachment_file_ids(records: Any) -> list[str]:
     file_ids = []
     for record in records or []:
         for attachment in record.get("attachments") or []:
             if isinstance(attachment, dict) and attachment.get("fileID"):
-                file_ids.append(attachment["fileID"])
-    if file_ids:
-        await delete_uploads(file_ids)
+                file_ids.append(str(attachment["fileID"]))
+    return file_ids
+
+
+# 删除文档后清理上传附件，失败不影响主流程
+async def remove_files(records: Any) -> None:
+    await delete_uploads(attachment_file_ids(records))
 
 
 async def remove_unused_files(file_ids: Any) -> None:
@@ -168,10 +190,11 @@ async def cleanup_expired_notices() -> int:
     )
     if not expired:
         return 0
-    await remove_files(expired)
+    file_ids = attachment_file_ids(expired)
     store.remove_where(
         "notifications", lambda n: _int(n.get("createTime")) < cutoff
     )
+    await remove_unused_files(file_ids)
     return len(expired)
 
 
@@ -263,9 +286,9 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         if stored:
             if not passwords.verify_password(old_password, stored):
                 return {"ok": False, "msg": "当前密码不正确"}
-        elif not hmac.compare_digest(old_password, passwords.INITIAL_PASSWORD):
+        elif not passwords.is_initial_password(old_password):
             return {"ok": False, "msg": "当前密码不正确"}
-        if hmac.compare_digest(old_password, new_password):
+        if hmac.compare_digest(old_password.encode("utf-8"), new_password.encode("utf-8")):
             return {"ok": False, "msg": "新密码不能与当前密码相同"}
         user_id = user.get("_id")
         if not user_id:
@@ -307,7 +330,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 title = _trim(item.get("title"))
                 if key not in SUBJECT_KEYS or not title:
                     continue
-                if not is_rep_of(user.get("studentId"), key) and not is_manager(user):
+                if not can_publish_subject(user, key):
                     return {"ok": False, "msg": "只能发布你负责的科目"}
                 cleaned.append(item)
             if not cleaned:
@@ -364,7 +387,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
                 if key not in subjects:
                     subjects.append(key)
             for key in subjects:
-                if not is_rep_of(user.get("studentId"), key) and not is_manager(user):
+                if not can_publish_subject(user, key):
                     return {"ok": False, "msg": "只能发布你负责的科目"}
             title = "学科作业" if len(subjects) > 1 else (_trim(data.get("title")) or "学科作业")
             attachments = normalize_attachments(data.get("attachments"))
@@ -405,8 +428,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         subject = data.get("subject")
         if subject not in SUBJECT_KEYS:
             return {"ok": False, "msg": "板块不存在"}
-        if not is_rep_of(user.get("studentId"), subject) and not is_manager(user):
-            return {"ok": False, "msg": "仅该科目课代表、班委或管理员可发布学科作业"}
+        if not can_publish_subject(user, subject):
+            return {"ok": False, "msg": "仅该科目课代表、学习委员或管理员可发布学科作业"}
 
         title = _trim(data.get("title"))
         if not title:
@@ -456,10 +479,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         task = get_doc_or_none("subject_tasks", data.get("id"))
         if not task:
             return {"ok": False, "msg": "学科作业不存在"}
-        allowed = task.get("creatorOpenid") == openid or is_rep_of(
-            user.get("studentId"), task.get("subject")
-        )
-        if not allowed and not is_manager(user):
+        if not can_manage_subject_record(user, task, openid):
             return {"ok": False, "msg": "无权删除该学科作业"}
 
         file_ids = [
@@ -602,8 +622,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         store.remove_where(
             "homework_status", lambda s: s.get("homeworkId") == homework.get("_id")
         )
-        # 删除附件
-        await remove_files([homework])
+        # 删除附件（仍被其他记录引用时保留）
+        await remove_unused_files(attachment_file_ids([homework]))
         return {"ok": True}
 
     # ===== 班级通知：班委/管理员手动发布 =====
@@ -642,7 +662,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
         if not is_manager(user):
             return {"ok": False, "msg": "仅班委或管理员可删除通知"}
         store.remove("notifications", notice.get("_id"))
-        await remove_files([notice])
+        await remove_unused_files(attachment_file_ids([notice]))
         return {"ok": True}
 
     if action == "listHistory":
@@ -721,6 +741,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             record = get_doc_or_none("activities", record_id)
             if not record:
                 return {"ok": False, "msg": "活动不存在"}
+            if record.get("category") == "volunteer":
+                return {"ok": False, "msg": "这不是普通活动"}
             fields = {
                 "title": _trim(payload.get("title")) or record.get("title"),
                 "place": _trim(payload.get("place")) if "place" in payload else record.get("place"),
@@ -747,6 +769,8 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             record = get_doc_or_none("activities", record_id)
             if not record:
                 return {"ok": False, "msg": "志愿活动不存在"}
+            if record.get("category") != "volunteer":
+                return {"ok": False, "msg": "这不是志愿活动"}
             start = _int(payload.get("activityTime"))
             end = _int(payload.get("endTime"))
             if start and end and end < start:
@@ -804,7 +828,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             if not record:
                 return {"ok": False, "msg": "学科作业不存在"}
             subject = record.get("subject")
-            if not is_rep_of(user.get("studentId"), subject) and not is_manager(user):
+            if not can_manage_subject_record(user, record, openid):
                 return {"ok": False, "msg": "只能更新你负责的科目"}
             fields = {
                 "title": _trim(payload.get("title")) or record.get("title"),
@@ -959,7 +983,7 @@ async def handle_action(user: dict, action: str, data: Optional[dict] = None) ->
             return {"ok": False, "msg": "活动不存在或已被删除"}
         store.remove("activities", activity.get("_id"))
         store.remove_where("notifications", lambda n: n.get("activityId") == activity.get("_id"))
-        await remove_files([activity])
+        await remove_unused_files(attachment_file_ids([activity]))
         return {"ok": True}
 
     # ===== 交流栏目：所有人可自由发帖、回复（可带文件 / 照片） =====
