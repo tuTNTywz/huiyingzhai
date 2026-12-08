@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import time
@@ -216,15 +217,16 @@ async def send_group_markdown(text: str) -> tuple[bool, str]:
 async def send_group_file(
     path: Path, file_name: str, file_type: int = 4
 ) -> tuple[bool, str]:
-    """上传并发送群文件/图片；file_type=1 图片，4 普通文件。"""
+    """上传并发送群文件/图片；使用 base64 上传以保留原始文件名。"""
     if not enabled():
         return False, "QQ 官方机器人未配置（缺少 AppID/AppSecret/群 openid）"
     path = Path(path)
     if not path.is_file():
         return False, "附件文件不存在"
     try:
-        if path.stat().st_size > 20 * 1024 * 1024:
-            return False, "附件超过 QQ 20MB 限制"
+        size = path.stat().st_size
+        if size > 10 * 1024 * 1024:
+            return False, "附件超过 QQ base64 上传 10MB 限制"
         raw = path.read_bytes()
     except OSError as exc:
         return False, "读取附件失败：%s" % exc
@@ -237,18 +239,15 @@ async def send_group_file(
             return False, str(exc)
         headers = {"Authorization": "QQBot %s" % token}
         url = "%s/v2/groups/%s/files" % (API_BASE, gid)
+        payload = {
+            "file_type": int(file_type),
+            "file_name": name,
+            "file_data": base64.b64encode(raw).decode("ascii"),
+            "srv_send_msg": False,
+        }
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.post(
-                    url,
-                    headers=headers,
-                    data={
-                        "file_type": str(int(file_type)),
-                        "file_name": name,
-                        "srv_send_msg": "false",
-                    },
-                    files={"file_data": (name, raw, "application/octet-stream")},
-                )
+                resp = await client.post(url, json=payload, headers=headers)
         except Exception as exc:
             return False, "请求 QQ 文件接口失败：%s" % exc
         if resp.status_code == 401 and attempt == 0:
@@ -278,7 +277,6 @@ async def send_group_file(
             detail += "（%s）" % hint
         return False, detail
     return False, "QQ API 鉴权失败"
-
 
 async def send_group_file_url(
     url: str, file_name: str = "", file_type: int = 4

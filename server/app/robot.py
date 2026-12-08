@@ -227,12 +227,12 @@ async def _send_qq_attachments(attachments: Any) -> None:
         name = str(item.get("name") or (path.name if path else "附件"))[:120]
         file_type = 1 if item.get("type") == "image" else 4
         url = _file_url(item.get("fileID"))
-        if url:
-            ok, detail = await qqbot.send_group_file_url(url, name, file_type)
-            if not ok and path and path.is_file():
-                ok, detail = await qqbot.send_group_file(path, name, file_type)
-        elif path and path.is_file():
+        if path and path.is_file():
             ok, detail = await qqbot.send_group_file(path, name, file_type)
+            if not ok and url:
+                ok, detail = await qqbot.send_group_file_url(url, name, file_type)
+        elif url:
+            ok, detail = await qqbot.send_group_file_url(url, name, file_type)
         else:
             print("QQ 附件发送失败：找不到文件 %s" % name)
             continue
