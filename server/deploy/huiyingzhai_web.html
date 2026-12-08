@@ -261,6 +261,7 @@
   function canPublishSubjectHomework() { return isStudy() || reps().length > 0; }
   function canUpload() { return isCommittee() || reps().length > 0; }
   function roleText() {
+    if (state.identity && state.identity.position === "班主任") return "班主任";
     const r = state.identity && state.identity.role;
     return r === "admin" ? "管理员" : r === "committee" ? "班委" : r === "student" ? "普通同学" : "";
   }
@@ -769,10 +770,11 @@
     const res = await action("listPosts");
     const list = Array.isArray(res.list) ? res.list : [];
     const posts = list.map((item) => {
+      const isHeadTeacher = item.position === "班主任";
       const isManager = item.role === "committee" || item.role === "admin";
       return '<article class="card post" data-act="post" data-id="' + esc(item._id) + '" data-search="' + esc((item.content || "") + " " + (item.nickname || "")) + '">' +
         '<div class="post-head"><span class="post-author">' + esc(item.nickname || "同窗") +
-        ' <span class="tag ' + (isManager ? "gold" : "green") + '">' + (isManager ? "班委" : "同学") + "</span></span>" +
+        ' <span class="tag ' + (isManager || isHeadTeacher ? "gold" : "green") + '">' + (isHeadTeacher ? "班主任" : isManager ? "班委" : "同学") + "</span></span>" +
         '<span class="muted">' + esc(fmt(item.createTime)) + "</span></div>" +
         (item.content ? '<div class="post-content">' + esc(item.content) + "</div>" : "") +
         attachmentsHtml(item.attachments) +

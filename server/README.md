@@ -107,7 +107,7 @@ sudo -u huiyingzhai .venv/bin/python scripts/import_roster.py /path/to/roster.js
 - 打开 `/huiyingzhai/` 或 `/upload/`，填写名单中的姓名、学号和密码（初始密码 `263`）；
 - 名单内学号首次登录自动创建网页身份，无需注册；
 - 姓名不匹配、密码错误或学号不在名单会被拒绝；密码使用 PBKDF2 哈希保存，可在网页版「我的」中修改；
-- 角色由名单职务决定：管理员/班长 → admin，其他班委 → committee，普通同学 → student。
+- 角色由名单职务决定：管理员/班长/班主任 → admin，其他班委 → committee，普通同学 → student。
 
 ### 栏目
 

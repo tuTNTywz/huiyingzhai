@@ -490,7 +490,7 @@ async def web_token(request: Request):
     if user and user.get("registered") and user.get("_openid"):
         # 每次登录都以名单为准，处理职务升降/姓名变更/移出名单
         position = (roster or {}).get("position") or "普通同学"
-        if position in ("管理员", "班长"):
+        if position in ("管理员", "班长", "班主任"):
             role = "admin"
         elif position == "普通同学":
             role = "student"
@@ -514,7 +514,7 @@ async def web_token(request: Request):
             user = store.update("users", user.get("_id"), updates)
     else:
         position = (roster or {}).get("position") or "普通同学"
-        if position in ("管理员", "班长"):
+        if position in ("管理员", "班长", "班主任"):
             role = "admin"
         elif position == "普通同学":
             role = "student"

@@ -2050,7 +2050,7 @@ UPLOAD_HTML = """<!doctype html>
     $('id-sid').textContent = identity.studentId || '—';
     $('id-class').textContent = identity.className || '—';
     $('id-position').textContent = identity.position || '—';
-    const roleText = identity.role === 'admin' ? '管理员' : identity.role === 'committee' ? '班委' : identity.role === 'student' ? '普通同学' : '—';
+    const roleText = identity.position === '班主任' ? '班主任' : identity.role === 'admin' ? '管理员' : identity.role === 'committee' ? '班委' : identity.role === 'student' ? '普通同学' : '—';
     $('id-role').textContent = roleText;
     $('id-reps').textContent = repSubjects().length ? repSubjects().map(subjectName).join('、') : '—';
     $('identity-tag').textContent = roleText;
