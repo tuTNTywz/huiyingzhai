@@ -499,7 +499,6 @@ async def web_token(request: Request):
         updates = {}
         for key, value in (
             ("name", roster.get("name") or ""),
-            ("className", roster.get("className") or ""),
             ("position", position),
             ("role", role),
             ("nickname", roster.get("name") or ""),
@@ -523,7 +522,6 @@ async def web_token(request: Request):
         payload = {
             "name": roster.get("name") or "",
             "studentId": student_id,
-            "className": roster.get("className") or "",
             "position": position,
             "role": role,
             "nickname": roster.get("name") or "",

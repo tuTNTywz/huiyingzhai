@@ -350,7 +350,6 @@ def identity_from_app(data: dict) -> dict:
     return {
         "studentId": str(user.get("studentId") or roster.get("studentId") or ""),
         "name": user.get("name") or roster.get("name") or "",
-        "className": user.get("className") or roster.get("className") or "",
         "position": user.get("position") or roster.get("position") or "",
         "role": user.get("role") or "",
         "repSubjects": rep if isinstance(rep, list) else [],
@@ -802,13 +801,13 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="login" class="section reveal">
     <div class="sec-head"><span class="sec-num">02</span><h2>登录与身份</h2></div>
-    <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。班级、职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
+    <p>登录需要姓名、学号和密码；初始密码为 263，登录后可在「我的」中修改。职位和负责科目由班级名单自动带出。身份决定你能查看和发布什么：</p>
     <div class="roles">
       <div class="role"><h3>普通同学</h3><p>查看作业、活动、志愿活动，参与交流，接收通知。</p></div>
       <div class="role"><h3>班委 / 课代表</h3><p>班委发布活动、志愿活动；学习委员发布并删除班级作业和全部学科作业；各科课代表发布并删除本人负责科目的学科作业。</p></div>
       <div class="role"><h3>管理员</h3><p>管理员拥有全部权限。</p></div>
     </div>
-    <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">班级自动</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
+    <div class="tags"><span class="tag">姓名</span><span class="tag">学号</span><span class="tag">密码</span><span class="tag">初始 263</span><span class="tag">职位自动</span><span class="tag">名单校验</span></div>
     <div class="tip">登录状态保存在浏览器 Cookie 中，有效期约 30 天；密码在「我的」→「修改密码」中更换，退出也在「我的」页面。</div>
   </section>
 
@@ -866,7 +865,7 @@ MANUAL_HTML = """<!doctype html>
 
   <section id="mine" class="section reveal">
     <div class="sec-head"><span class="sec-num">08</span><h2>我的</h2></div>
-    <p>「我的」显示姓名、学号、班级、职位、身份和负责科目，并提供「修改密码」入口。</p>
+    <p>「我的」显示姓名、学号、职位、身份和负责科目，并提供「修改密码」入口。</p>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><b>修改密码</b><p>填写当前密码、新密码和确认新密码，保存后下次登录使用新密码。初始密码为 263，新密码至少 3 位。</p></div></div>
       <div class="step"><span class="step-num">2</span><div><b>上传入口</b><p>班委和课代表会看到「发布内容」按钮，进入 <b>/upload/</b>。</p></div></div>
@@ -1198,7 +1197,6 @@ UPLOAD_HTML = """<!doctype html>
       <div id="identity" class="kv hidden" style="margin-top: 12px">
         <div>姓名</div><div id="id-name">—</div>
         <div>学号</div><div id="id-sid">—</div>
-        <div>班级</div><div id="id-class">—</div>
         <div>职位</div><div id="id-position">—</div>
         <div>身份</div><div id="id-role">—</div>
         <div>负责科目</div><div id="id-reps">—</div>
@@ -2048,7 +2046,6 @@ UPLOAD_HTML = """<!doctype html>
     $('forms').classList.remove('hidden');
     $('id-name').textContent = identity.name || '—';
     $('id-sid').textContent = identity.studentId || '—';
-    $('id-class').textContent = identity.className || '—';
     $('id-position').textContent = identity.position || '—';
     const roleText = identity.position === '班主任' ? '班主任' : identity.role === 'admin' ? '管理员' : identity.role === 'committee' ? '班委' : identity.role === 'student' ? '普通同学' : '—';
     $('id-role').textContent = roleText;
