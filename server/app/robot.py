@@ -15,6 +15,7 @@ import asyncio
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -68,7 +69,7 @@ def _file_url(file_id: Any) -> str:
     if not fid.startswith("/uploads/"):
         return ""
     base = (config.base_url or "").rstrip("/")
-    return base + fid if base else ""
+    return base + quote(fid, safe="/") if base else ""
 
 
 def _attachment_lines(attachments: Any) -> list[str]:
