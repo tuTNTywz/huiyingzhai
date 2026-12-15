@@ -42,7 +42,6 @@ CURRENT_FILE = Path(
 LOG_FILE = Path(os.environ.get("PANEL_LOG_FILE") or "/var/log/huiyingzhai-deploy.log")
 REQUEST_FILE = QUEUE_DIR / "deploy.request"
 PAGES_DIR = QUEUE_DIR / "pages"
-MAX_PAGE_BYTES = 2 * 1024 * 1024
 
 APP_URL = (os.environ.get("PANEL_APP_URL") or "http://127.0.0.1:3000").rstrip("/")
 APP_SECRET = (os.environ.get("PANEL_APP_SECRET") or "").strip()
@@ -221,10 +220,6 @@ PAGE_TOOLBAR = """<div id="hyz-page-tool" class="hyz-page-tool">
     var lower = (file.name || '').toLowerCase();
     if (!lower.endsWith('.html') && !lower.endsWith('.htm')) {
       msg.textContent = '请选择 .html 文件';
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      msg.textContent = '页面文件不能超过 2MB';
       return;
     }
     var token = await getCsrf();
@@ -3285,10 +3280,6 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0:
             self._send(400, json.dumps({"ok": False, "message": "没有选择文件"}, ensure_ascii=False))
             return
-        if length > MAX_PAGE_BYTES + 1024 * 1024:
-            self.close_connection = True
-            self._send(413, json.dumps({"ok": False, "message": "页面文件超过 2MB 限制"}, ensure_ascii=False))
-            return
 
         environ = {
             "REQUEST_METHOD": "POST",
@@ -3312,11 +3303,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     break
                 data.extend(chunk)
-                if len(data) > MAX_PAGE_BYTES:
-                    raise ValueError("too large")
-        except ValueError:
-            self._send(413, json.dumps({"ok": False, "message": "页面文件超过 2MB 限制"}, ensure_ascii=False))
-            return
         except OSError as exc:
             self._send(500, json.dumps({"ok": False, "message": "读取上传文件失败：%s" % exc}, ensure_ascii=False))
             return
